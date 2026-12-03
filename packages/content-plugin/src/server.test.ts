@@ -315,6 +315,49 @@ describe('verifyContextToken (keys and algorithms)', () => {
 		await expect(verify(token)).rejects.toThrow('Unknown plugin signing key')
 	})
 
+	it('refuses a token with a non-base64url character in any part', async () => {
+		const origin = 'https://base64url.test'
+		const verify = verifyAt(origin)
+		const { secretKey, publicKey } = nobleKeypair()
+		stubFetch([nobleJwk('k1', publicKey)])
+		const token = nobleSign(secretKey, baseClaims(origin))
+		for (const part of [0, 1, 2] as const) {
+			for (const char of ['+', '=']) {
+				const parts = token.split('.')
+				parts[part] = `${parts[part]}${char}`
+				await expect(verify(parts.join('.'))).rejects.toBeInstanceOf(
+					ContextTokenError,
+				)
+			}
+		}
+	})
+
+	it('throws a ContextTokenError when the JWKS is not JSON', async () => {
+		const origin = 'https://jwks-not-json.test'
+		const verify = verifyAt(origin)
+		const { secretKey } = nobleKeypair()
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response('not json')),
+		)
+		const token = nobleSign(secretKey, baseClaims(origin))
+		await expect(verify(token)).rejects.toThrow('Malformed plugin JWKS')
+	})
+
+	it('skips a malformed key and verifies with the valid one', async () => {
+		const origin = 'https://bad-key.test'
+		const verify = verifyAt(origin)
+		const { secretKey, publicKey } = nobleKeypair()
+		const good = nobleJwk('good', publicKey)
+		stubFetch([
+			{ ...good, kid: 'not-base64url', pub: 'not base64url!' },
+			{ ...good, kid: 'short', pub: base64url.encode(new Uint8Array(10)) },
+			good,
+		])
+		const token = nobleSign(secretKey, baseClaims(origin), { kid: 'good' })
+		expect(await verify(token)).toEqual(expectedClaims())
+	})
+
 	it('refuses an unknown algorithm', async () => {
 		const origin = 'https://unknown-alg.test'
 		const verify = verifyAt(origin)

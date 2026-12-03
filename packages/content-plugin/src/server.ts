@@ -38,12 +38,28 @@ const JWKS_TTL_MS = 5 * 60 * 1000
 const REFETCH_COOLDOWN_MS = 30 * 1000
 const FETCH_TIMEOUT_MS = 5 * 1000
 
+const BASE64URL = /^[A-Za-z0-9_-]*$/
+
 const decodeBase64Url = (value: string): Uint8Array => {
+	if (!BASE64URL.test(value) || value.length % 4 === 1) {
+		throw new ContextTokenError('Plugin context token is not valid base64url')
+	}
 	const base64 = value.replaceAll('-', '+').replaceAll('_', '/')
 	return Uint8Array.from(
 		atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')),
 		(char) => char.charCodeAt(0),
 	)
+}
+
+const ML_DSA_65_PUBLIC_KEY_BYTES = 1952
+
+const decodeMlDsaPublicKey = (pub: string): Uint8Array | undefined => {
+	try {
+		const bytes = decodeBase64Url(pub)
+		return bytes.length === ML_DSA_65_PUBLIC_KEY_BYTES ? bytes : undefined
+	} catch {
+		return undefined
+	}
 }
 
 type MlDsaKey = { kid: string; pub: Uint8Array }
@@ -66,11 +82,14 @@ const fetchMlDsaKeys = async (origin: string): Promise<MlDsaKey[]> => {
 			`Could not fetch ${origin}${JWKS_PATH}: ${response.status}`,
 		)
 	}
-	const jwks = (await response.json()) as { keys?: unknown }
-	if (!Array.isArray(jwks.keys)) {
+	const jwks = await response.json().catch((cause: unknown) => {
+		throw new ContextTokenError(`Malformed plugin JWKS at ${origin}`, { cause })
+	})
+	const keys = (jwks as { keys?: unknown }).keys
+	if (!Array.isArray(keys)) {
 		throw new ContextTokenError(`Malformed plugin JWKS at ${origin}`)
 	}
-	return jwks.keys.flatMap((key) => {
+	return keys.flatMap((key) => {
 		if (
 			typeof key === 'object' &&
 			key !== null &&
@@ -83,7 +102,8 @@ const fetchMlDsaKeys = async (origin: string): Promise<MlDsaKey[]> => {
 			typeof key.kid === 'string' &&
 			typeof key.pub === 'string'
 		) {
-			return [{ kid: key.kid, pub: decodeBase64Url(key.pub) }]
+			const pub = decodeMlDsaPublicKey(key.pub)
+			return pub === undefined ? [] : [{ kid: key.kid, pub }]
 		}
 		return []
 	})
@@ -149,6 +169,41 @@ const audienceMatches = (audience: unknown, pluginId: string): boolean =>
 		? audience === pluginId
 		: Array.isArray(audience) && audience.includes(pluginId)
 
+const checkClaims = (
+	payload: unknown,
+	{ origin, pluginId }: { origin: string; pluginId: string },
+): Record<string, unknown> => {
+	if (
+		typeof payload !== 'object' ||
+		payload === null ||
+		Array.isArray(payload)
+	) {
+		throw new ContextTokenError('Plugin context token payload is not an object')
+	}
+	const claims = payload as Record<string, unknown>
+	if (claims.iss !== origin) {
+		throw new ContextTokenError(
+			'Plugin context token was not signed by Content',
+		)
+	}
+	if (!audienceMatches(claims.aud, pluginId)) {
+		throw new ContextTokenError('Plugin context token is not for this plugin')
+	}
+	if (typeof claims.exp !== 'number') {
+		throw new ContextTokenError('Plugin context token has no expiry')
+	}
+	if (claims.exp * 1000 <= Date.now()) {
+		throw new ContextTokenError('Plugin context token has expired')
+	}
+	if (
+		claims.nbf !== undefined &&
+		(typeof claims.nbf !== 'number' || claims.nbf * 1000 > Date.now())
+	) {
+		throw new ContextTokenError('Plugin context token is not valid yet')
+	}
+	return claims
+}
+
 const decodeJson = (part: string): unknown => {
 	try {
 		return JSON.parse(new TextDecoder().decode(decodeBase64Url(part)))
@@ -157,7 +212,7 @@ const decodeJson = (part: string): unknown => {
 	}
 }
 
-const decodeProtectedHeader = (
+const splitCompactJws = (
 	token: string,
 ): {
 	header: Record<string, unknown>
@@ -166,17 +221,14 @@ const decodeProtectedHeader = (
 	signaturePart: string
 } => {
 	const parts = token.split('.')
-	const headerPart = parts[0]
-	const payloadPart = parts[1]
-	const signaturePart = parts[2]
-	if (
-		headerPart === undefined ||
-		payloadPart === undefined ||
-		signaturePart === undefined ||
-		parts.length !== 3
-	) {
+	if (parts.length !== 3) {
 		throw new ContextTokenError('Plugin context token is not a compact JWS')
 	}
+	const [headerPart, payloadPart, signaturePart] = parts as [
+		string,
+		string,
+		string,
+	]
 	const header = decodeJson(headerPart)
 	if (typeof header !== 'object' || header === null || Array.isArray(header)) {
 		throw new ContextTokenError('Plugin context token has an invalid header')
@@ -235,47 +287,19 @@ export const verifyContextToken = async (
 	{ pluginId, origin = CONTENT_ORIGIN }: { pluginId: string; origin?: string },
 ): Promise<ContextTokenClaims> => {
 	const { header, headerPart, payloadPart, signaturePart } =
-		decodeProtectedHeader(token)
+		splitCompactJws(token)
 	if (header.alg !== 'ML-DSA-65') {
 		throw new ContextTokenError(
 			`Unsupported plugin token algorithm "${String(header.alg)}"`,
 		)
 	}
-	const payload = decodeJson(payloadPart)
 	if (header.typ !== PLUGIN_TOKEN_TYPE) {
 		throw new ContextTokenError('Plugin context token has the wrong type')
 	}
 	if (header.crit !== undefined) {
 		throw new ContextTokenError('Plugin context token has a "crit" header')
 	}
-	if (
-		typeof payload !== 'object' ||
-		payload === null ||
-		Array.isArray(payload)
-	) {
-		throw new ContextTokenError('Plugin context token payload is not an object')
-	}
-	const claims = payload as Record<string, unknown>
-	if (claims.iss !== origin) {
-		throw new ContextTokenError(
-			'Plugin context token was not signed by Content',
-		)
-	}
-	if (!audienceMatches(claims.aud, pluginId)) {
-		throw new ContextTokenError('Plugin context token is not for this plugin')
-	}
-	if (typeof claims.exp !== 'number') {
-		throw new ContextTokenError('Plugin context token has no expiry')
-	}
-	if (claims.exp * 1000 <= Date.now()) {
-		throw new ContextTokenError('Plugin context token has expired')
-	}
-	if (
-		claims.nbf !== undefined &&
-		(typeof claims.nbf !== 'number' || claims.nbf * 1000 > Date.now())
-	) {
-		throw new ContextTokenError('Plugin context token is not valid yet')
-	}
+	const claims = checkClaims(decodeJson(payloadPart), { origin, pluginId })
 	if (typeof header.kid !== 'string') {
 		throw new ContextTokenError('Plugin context token has no "kid"')
 	}
@@ -288,12 +312,19 @@ export const verifyContextToken = async (
 			cause,
 		})
 	}
-	const valid = ml_dsa65.verify(
-		signature,
-		new TextEncoder().encode(`${headerPart}.${payloadPart}`),
-		publicKey,
-		{ context: EMPTY },
-	)
+	let valid: boolean
+	try {
+		valid = ml_dsa65.verify(
+			signature,
+			new TextEncoder().encode(`${headerPart}.${payloadPart}`),
+			publicKey,
+			{ context: EMPTY },
+		)
+	} catch (cause) {
+		throw new ContextTokenError('Plugin context token signature is invalid', {
+			cause,
+		})
+	}
 	if (!valid) {
 		throw new ContextTokenError('Plugin context token signature is invalid')
 	}
