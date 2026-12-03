@@ -21,7 +21,7 @@ import { verifyContextToken } from '@obelism/content-plugin/server'
 const claims = await verifyContextToken(token, { pluginId: 'brand-colour' })
 ```
 
-Content signs these tokens ML-DSA-65 (post-quantum) or ES256; `verifyContextToken` verifies either on any runtime.
+Content signs these tokens ML-DSA-65 (post-quantum) or ES256; `verifyContextToken` verifies either on any runtime. `claims.secondFactor` is `'totp' | 'recovery_code' | 'passkey' | 'delegated'` when present, and every failure throws a `ContextTokenError`.
 
 ## Your page's headers
 
