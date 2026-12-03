@@ -21,7 +21,7 @@ import { verifyContextToken } from '@obelism/content-plugin/server'
 const claims = await verifyContextToken(token, { pluginId: 'brand-colour' })
 ```
 
-Content signs these tokens ML-DSA-65 (post-quantum) or ES256; `verifyContextToken` verifies either on any runtime. `claims.secondFactor` is `'totp' | 'recovery_code' | 'passkey' | 'delegated'` when present, and every failure throws a `ContextTokenError`.
+Content signs these tokens ML-DSA-65 (post-quantum), and `verifyContextToken` verifies them on any runtime. Content has signed ML-DSA-65 only since its 2026-12-03 rotation, so a plugin on 0.3 or later is needed to verify the tokens it issues now; 0.4 no longer accepts ES256 tokens. `claims.secondFactor` is `'totp' | 'recovery_code' | 'passkey' | 'delegated'` when present, and every failure throws a `ContextTokenError`.
 
 ## Your page's headers
 

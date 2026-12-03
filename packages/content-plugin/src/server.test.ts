@@ -103,23 +103,20 @@ afterEach(() => {
 	vi.unstubAllGlobals()
 })
 
-describe.each([
-	['ES256', 'es'],
-	['ML-DSA-65', 'ml'],
-] as const)('verifyContextToken (%s)', (alg, label) => {
+describe('verifyContextToken (ML-DSA-65, jose-signed)', () => {
 	it('reads a token Content signed for this plugin', async () => {
-		const origin = `https://valid-${label}.test`
+		const origin = 'https://valid.test'
 		const verify = verifyAt(origin)
-		const { publicJwk, sign } = await joseSigner(alg)
+		const { publicJwk, sign } = await joseSigner('ML-DSA-65')
 		stubFetch([publicJwk])
 		const token = await sign(baseClaims(origin))
 		expect(await verify(token)).toEqual(expectedClaims())
 	})
 
 	it('carries the entry and second factor', async () => {
-		const origin = `https://extra-${label}.test`
+		const origin = 'https://extra.test'
 		const verify = verifyAt(origin)
-		const { publicJwk, sign } = await joseSigner(alg)
+		const { publicJwk, sign } = await joseSigner('ML-DSA-65')
 		stubFetch([publicJwk])
 		const token = await sign({
 			...baseClaims(origin),
@@ -134,9 +131,9 @@ describe.each([
 	})
 
 	it('leaves out an unknown second factor', async () => {
-		const origin = `https://second-factor-${label}.test`
+		const origin = 'https://second-factor.test'
 		const verify = verifyAt(origin)
-		const { publicJwk, sign } = await joseSigner(alg)
+		const { publicJwk, sign } = await joseSigner('ML-DSA-65')
 		stubFetch([publicJwk])
 		const token = await sign({
 			...baseClaims(origin),
@@ -146,27 +143,27 @@ describe.each([
 	})
 
 	it("refuses another plugin's token", async () => {
-		const origin = `https://aud-${label}.test`
+		const origin = 'https://aud.test'
 		const verify = verifyAt(origin)
-		const { publicJwk, sign } = await joseSigner(alg)
+		const { publicJwk, sign } = await joseSigner('ML-DSA-65')
 		stubFetch([publicJwk])
 		const token = await sign(baseClaims(origin, 'other'))
 		await expect(verify(token)).rejects.toBeInstanceOf(ContextTokenError)
 	})
 
 	it('refuses a token from another origin', async () => {
-		const origin = `https://iss-${label}.test`
+		const origin = 'https://iss.test'
 		const verify = verifyAt(origin)
-		const { publicJwk, sign } = await joseSigner(alg)
+		const { publicJwk, sign } = await joseSigner('ML-DSA-65')
 		stubFetch([publicJwk])
 		const token = await sign(baseClaims('https://other.test'))
 		await expect(verify(token)).rejects.toBeInstanceOf(ContextTokenError)
 	})
 
 	it('refuses an expired token', async () => {
-		const origin = `https://expired-${label}.test`
+		const origin = 'https://expired.test'
 		const verify = verifyAt(origin)
-		const { publicJwk, sign } = await joseSigner(alg)
+		const { publicJwk, sign } = await joseSigner('ML-DSA-65')
 		stubFetch([publicJwk])
 		const token = await sign({
 			...baseClaims(origin),
@@ -176,9 +173,9 @@ describe.each([
 	})
 
 	it('refuses a token not valid yet', async () => {
-		const origin = `https://nbf-${label}.test`
+		const origin = 'https://nbf.test'
 		const verify = verifyAt(origin)
-		const { publicJwk, sign } = await joseSigner(alg)
+		const { publicJwk, sign } = await joseSigner('ML-DSA-65')
 		stubFetch([publicJwk])
 		const token = await sign({
 			...baseClaims(origin),
@@ -188,27 +185,27 @@ describe.each([
 	})
 
 	it('refuses a token with a non-number nbf', async () => {
-		const origin = `https://nbf-type-${label}.test`
+		const origin = 'https://nbf-type.test'
 		const verify = verifyAt(origin)
-		const { publicJwk, sign } = await joseSigner(alg)
+		const { publicJwk, sign } = await joseSigner('ML-DSA-65')
 		stubFetch([publicJwk])
 		const token = await sign({ ...baseClaims(origin), nbf: 'soon' })
 		await expect(verify(token)).rejects.toBeInstanceOf(ContextTokenError)
 	})
 
 	it('refuses a token without an expiry', async () => {
-		const origin = `https://no-exp-${label}.test`
+		const origin = 'https://no-exp.test'
 		const verify = verifyAt(origin)
-		const { publicJwk, sign } = await joseSigner(alg)
+		const { publicJwk, sign } = await joseSigner('ML-DSA-65')
 		stubFetch([publicJwk])
 		const token = await sign(omit(baseClaims(origin), 'exp'))
 		await expect(verify(token)).rejects.toBeInstanceOf(ContextTokenError)
 	})
 
 	it('refuses a token missing a required claim', async () => {
-		const origin = `https://no-org-${label}.test`
+		const origin = 'https://no-org.test'
 		const verify = verifyAt(origin)
-		const { publicJwk, sign } = await joseSigner(alg)
+		const { publicJwk, sign } = await joseSigner('ML-DSA-65')
 		stubFetch([publicJwk])
 		const token = await sign(omit(baseClaims(origin), 'org'))
 		await expect(verify(token)).rejects.toBeInstanceOf(ContextTokenError)
@@ -299,31 +296,23 @@ describe('verifyContextToken (keys and algorithms)', () => {
 		}
 	})
 
-	it("refuses the ES256 key's kid on an ML-DSA token and vice versa", async () => {
-		const origin = 'https://cross-kid.test'
+	it('refuses an ES256-signed token', async () => {
+		const origin = 'https://es256.test'
 		const verify = verifyAt(origin)
 		const es = await joseSigner('ES256')
-		const { secretKey, publicKey } = nobleKeypair()
-		stubFetch([{ ...es.publicJwk, kid: 'es' }, nobleJwk('ml', publicKey)])
-		const mlToken = nobleSign(secretKey, baseClaims(origin), { kid: 'es' })
-		await expect(verify(mlToken)).rejects.toThrow('Unknown plugin signing key')
-		const esToken = await es.sign(baseClaims(origin), { kid: 'ml' })
-		await expect(verify(esToken)).rejects.toSatisfy(
-			(error) =>
-				error instanceof ContextTokenError && error.cause instanceof Error,
-		)
+		stubFetch([es.publicJwk])
+		const token = await es.sign(baseClaims(origin))
+		await expect(verify(token)).rejects.toBeInstanceOf(ContextTokenError)
 	})
 
-	it('verifies both kinds of token from one JWKS', async () => {
-		const origin = 'https://both-kinds.test'
+	it('refuses an ML-DSA token when the JWKS holds only an EC key', async () => {
+		const origin = 'https://ec-only.test'
 		const verify = verifyAt(origin)
 		const es = await joseSigner('ES256')
-		const { secretKey, publicKey } = nobleKeypair()
-		stubFetch([es.publicJwk, nobleJwk('ml', publicKey)])
-		const esToken = await es.sign(baseClaims(origin))
-		const mlToken = nobleSign(secretKey, baseClaims(origin), { kid: 'ml' })
-		expect(await verify(esToken)).toEqual(expectedClaims())
-		expect(await verify(mlToken)).toEqual(expectedClaims())
+		const { secretKey } = nobleKeypair()
+		stubFetch([es.publicJwk])
+		const token = nobleSign(secretKey, baseClaims(origin))
+		await expect(verify(token)).rejects.toThrow('Unknown plugin signing key')
 	})
 
 	it('refuses an unknown algorithm', async () => {
