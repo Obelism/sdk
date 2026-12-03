@@ -71,6 +71,7 @@
 		}
 	},
 	"dependencies": {
+		"@noble/post-quantum": "^0.7.1",
 		"jose": "^6.2.18"
 	},
 	"devDependencies": {
