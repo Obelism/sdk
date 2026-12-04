@@ -136,7 +136,7 @@ newButton.onclick = async () => {
 
 ## Reading entries
 
-`createContentClient` from `@obelism/content-plugin/content` gives a page's frame the delivery client for its own Space environment, drafts included, as the person while they may read there. It needs `"permissions": ["token"]`, since the token is what reads. The rest of `ContentClient` works as it does on a site; the client takes a fresh context token for each request, so a token's five minutes never end under it. It works from the plugin's frame (Content lets a plugin token read from the plugin's registered origins) and from its backend.
+`createContentClient` from `@obelism/content-plugin/content` gives a page's frame the delivery client for its own Space environment, drafts included, as the person while they may read there. It needs `"permissions": ["token"]`, since the token is what reads. The rest of `ContentClient` works as it does on a site; the client takes a fresh context token for each request, so a token's five minutes never end under it. When Content refuses one that expired on the way, it drops it and retries the request once with a fresh one.
 
 ```ts
 import { connect } from '@obelism/content-plugin'
@@ -152,4 +152,12 @@ for await (const stockist of content.getAllEntries({
 }
 ```
 
-The client's options (`locale`, `depth`, `richText`, `url`, `timeout`, `init`, `fetch`, …) go in the second argument; `token` is the plugin's.
+Content accepts the token from the plugin's active origin in that environment: the environment's URL override if set, else the manifest's. A backend uses the token the frame sent it as its own source:
+
+```ts
+const content = createContentClient({
+	token: async () => ({ token, expiresAt }),
+})
+```
+
+The client's options (`locale`, `depth`, `richText`, `url`, `timeout`, `init`, `fetch`, …) go in the second argument; `token`, `space`, `environment` and `drafts` are the token's to decide.
