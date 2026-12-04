@@ -1,5 +1,12 @@
 # @obelism/content-plugin
 
+## 0.6.0
+
+### Minor Changes
+
+- efd5700: A field plugin can take more room, if its manifest says so. `plugin.expand()` and `plugin.collapse()` ask Content to give the field the entry page (or hand it back), resolving once Content has applied it. Expanding needs the manifest's `expandable: true` — that consent is also what gets the frame fullscreen, and it is Content's own Expand button — and only works on the entry page: `context.expandable` is true there and false everywhere else. Without it `expand()` rejects with a `PluginError`, code `not_available`, without asking (the canvas panel, the site form, and Content from before this); Content declines within three seconds of the person collapsing it with code `refused`. A field location in the manifest takes `expandable` and `width: 'full'` (the whole content area, the entry page's aside moving below the form), both in `MANIFEST_SCHEMA`. `PluginContext` gains `display` (`'inline' | 'expanded'`), `expandable` and `viewportHeight`, and is re-sent when any of them changes. While expanded, the SDK collapses on Escape in the frame; Content's Back button always works. `autoHeight` now measures the page's content rather than the document, so the frame grows with content that overflows the body and shrinks again, pauses while expanded and reports again on collapsing; a frame's height maxes at 20000 px.
+- 6c70246: `PluginContext` gains an optional `permissions`: what the Organization granted (the installed manifest's, which lags the one a plugin serves until an admin accepts its update in Content), as `PluginPermission`s, exported from `.` and `./protocol`. Older Content doesn't send it. `openEntry` now returns a promise: it resolves once Content opens the entry (`entryOpened`) and rejects when Content doesn't, where it used to be dropped silently; a caller that ignores the promise sees an unhandled rejection when it is refused. Older Content, which sends no `permissions`, doesn't answer `openEntry`: there it resolves as soon as it has asked. `openEntry`, `newEntry` and `token()` reject with the new `PluginError`, whose message is Content's (so `Refused` checks keep working) and whose `code` is `not_granted`, `not_available`, `refused` or `invalid` when Content sends one. When `context.permissions` lacks `navigate`, `openEntry` and `newEntry` reject with `not_granted` (`navigate isn't granted to this plugin`, Content's own wording) without asking Content, and so does `token()` without `token`.
+
 ## 0.5.0
 
 ### Minor Changes
