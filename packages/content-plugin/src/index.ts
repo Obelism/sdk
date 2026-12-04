@@ -50,6 +50,22 @@ export type Plugin = {
 	// A five-minute token for the plugin's backend, with the `token`
 	// permission (verify it with @obelism/content-plugin/server).
 	token: () => Promise<{ token: string; expiresAt: string }>
+	// Opens an entry's form in Content, in `locale`, at the field with apiId
+	// `field`. On a page, with the `navigate` permission; an entry outside the
+	// plugin's environment gets a toast instead.
+	openEntry: (
+		entryId: string,
+		options?: { locale?: string | undefined; field?: string | undefined },
+	) => void
+	// Opens Content's New entry dialog for `contentType`, in the folder
+	// `parent` (its entry id or path): the person creates the entry, with
+	// their own role, not the plugin. On a page, with the `navigate`
+	// permission. Resolves with the new entry's id, or null when cancelled;
+	// rejects with `Refused` when Content refuses.
+	newEntry: (options: {
+		contentType: string
+		parent?: string | undefined
+	}) => Promise<string | null>
 	// The value changed in the form (another language, undo, a restore).
 	onValue: (listener: (value: unknown) => void) => () => void
 	// The entry changed, with `entry:read`.
@@ -76,6 +92,7 @@ type HostMessage =
 	| { type: 'value'; value: unknown }
 	| { type: 'entry'; entry: PluginEntry }
 	| { type: 'token'; id: string; token: string; expiresAt: string }
+	| { type: 'entryCreated'; id: string; entryId: string | null }
 	| { type: 'error'; id?: string; message: string }
 
 const listeners = <T>() => {
@@ -123,16 +140,31 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 		const value = listeners<unknown>()
 		const entry = listeners<PluginEntry>()
 		const contextChanged = listeners<PluginContext>()
+		type Reply = Extract<HostMessage, { type: 'token' | 'entryCreated' }>
 		const pending = new Map<
 			string,
 			{
-				resolve: (token: { token: string; expiresAt: string }) => void
+				reply: Reply['type']
+				resolve: (message: Reply) => void
 				reject: (error: Error) => void
 			}
 		>()
 		let context: PluginContext | null = null
 		let observer: ResizeObserver | undefined
 		const send = (message: unknown) => port.postMessage(message)
+		const request = <T extends Reply['type']>(
+			message: { type: string } & Record<string, unknown>,
+			reply: T,
+		) =>
+			new Promise<Extract<Reply, { type: T }>>((resolveReply, rejectReply) => {
+				const id = Math.random().toString(36).slice(2)
+				pending.set(id, {
+					reply,
+					resolve: resolveReply as (message: Reply) => void,
+					reject: rejectReply,
+				})
+				send({ ...message, id })
+			})
 
 		const plugin: Plugin = {
 			get context() {
@@ -144,11 +176,26 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 			toast: (message, tone = 'neutral') =>
 				send({ type: 'toast', message, tone }),
 			token: () =>
-				new Promise((resolveToken, rejectToken) => {
-					const id = Math.random().toString(36).slice(2)
-					pending.set(id, { resolve: resolveToken, reject: rejectToken })
-					send({ type: 'token', id })
+				request({ type: 'token' }, 'token').then(({ token, expiresAt }) => ({
+					token,
+					expiresAt,
+				})),
+			openEntry: (entryId, options = {}) =>
+				send({
+					type: 'openEntry',
+					entryId,
+					...(options.locale === undefined ? {} : { locale: options.locale }),
+					...(options.field === undefined ? {} : { field: options.field }),
 				}),
+			newEntry: ({ contentType, parent }) =>
+				request(
+					{
+						type: 'newEntry',
+						contentType,
+						...(parent === undefined ? {} : { parent }),
+					},
+					'entryCreated',
+				).then(({ entryId }) => entryId),
 			onValue: value.add,
 			onEntry: entry.add,
 			onContext: contextChanged.add,
@@ -177,12 +224,13 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 					entry.emit(data.entry)
 					return
 				case 'token':
-					pending.get(data.id)?.resolve({
-						token: data.token,
-						expiresAt: data.expiresAt,
-					})
+				case 'entryCreated': {
+					const waiting = pending.get(data.id)
+					if (waiting?.reply !== data.type) return
 					pending.delete(data.id)
+					waiting.resolve(data)
 					return
+				}
 				case 'error':
 					if (data.id) {
 						pending.get(data.id)?.reject(new Error(data.message))
@@ -257,7 +305,7 @@ export const MANIFEST_SCHEMA = {
 		},
 		permissions: {
 			type: 'array',
-			items: { enum: ['entry:read', 'user', 'token'] },
+			items: { enum: ['entry:read', 'user', 'token', 'navigate'] },
 		},
 		config: {
 			type: 'object',

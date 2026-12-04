@@ -101,3 +101,31 @@ const report = await fetch('/api/report', {
 	headers: { Authorization: `Bearer ${token}` },
 }).then((response) => response.json())
 ```
+
+## Opening entries
+
+A page can send the person to an entry and open Content's New entry dialog, with `"permissions": ["navigate"]` in its manifest (and `token` to read the entries). Both work on a page only. Content checks the person's role, so a reader can't create, and shows a toast when it refuses; `newEntry` then rejects with `Refused`, whatever the reason (the toast tells the person which). The plugin creates nothing itself: `newEntry` resolves with the new entry's id, or `null` when the dialog is closed. `openEntry` ignores a `locale` the Space doesn't have and a `field` the entry's type doesn't have, and opens the form as usual.
+
+```ts
+import { connect } from '@obelism/content-plugin'
+
+const plugin = await connect()
+const { token } = await plugin.token()
+const problems = await fetch('/api/stockists/problems', {
+	headers: { Authorization: `Bearer ${token}` },
+}).then((response) => response.json())
+
+for (const entry of problems) {
+	const row = list.appendChild(document.createElement('button'))
+	row.textContent = entry.name
+	row.onclick = () => plugin.openEntry(entry.id, { field: 'coordinates' })
+}
+
+newButton.onclick = async () => {
+	const id = await plugin.newEntry({
+		contentType: 'stockist',
+		parent: 'stockists',
+	})
+	if (id) plugin.openEntry(id)
+}
+```
