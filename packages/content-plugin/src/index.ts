@@ -169,7 +169,7 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 			context?.permissions && !context.permissions.includes(permission)
 				? Promise.reject(
 						new PluginError(
-							`The Organization hasn't granted the ${permission} permission`,
+							`${permission} isn't granted to this plugin`,
 							'not_granted',
 						),
 					)

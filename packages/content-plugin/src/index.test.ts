@@ -146,6 +146,11 @@ describe('connect', () => {
 			expect(refusal).toBeInstanceOf(PluginError)
 			expect(refusal).toHaveProperty('code', 'not_granted')
 		}
+		expect(refusals.map((refusal) => (refusal as Error).message)).toEqual([
+			"navigate isn't granted to this plugin",
+			"navigate isn't granted to this plugin",
+			"token isn't granted to this plugin",
+		])
 		await new Promise((resolve) => setTimeout(resolve, 10))
 		expect(sent).toEqual([])
 		plugin.disconnect()

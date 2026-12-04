@@ -27,6 +27,8 @@ describe('protocol', () => {
 		} satisfies ContextMessage
 
 		expectTypeOf(context).toExtend<HostMessage>()
+		const { permissions: _, ...older } = context
+		expectTypeOf(older).toExtend<ContextMessage>()
 		expectTypeOf<
 			Omit<ContextMessage, 'type' | 'protocol'>
 		>().toEqualTypeOf<PluginContext>()

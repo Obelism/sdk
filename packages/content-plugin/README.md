@@ -110,12 +110,12 @@ A page can send the person to an entry and open Content's New entry dialog, with
 
 When Content doesn't do what was asked, `openEntry`, `newEntry` and `token()` reject with a `PluginError`. Its message is Content's (`Refused` for a refused `newEntry`, whatever the reason: the toast tells the person which), and its `code`, when Content sends one, says why:
 
-- `not_granted`: the Organization hasn't granted the permission it needs
+- `not_granted`: the Organization hasn't granted the permission it needs (`navigate isn't granted to this plugin`)
 - `not_available`: not here, such as navigating from a field
 - `refused`: Content or the person's role said no
 - `invalid`: the request itself was wrong
 
-`context.permissions` is what the Organization granted. A new permission in your manifest applies only once an admin accepts the plugin's update in Content, so until then it is the installed manifest's, not the one you serve. Check it to hide navigation until it's granted: without `navigate`, `openEntry` and `newEntry` reject with `not_granted` without asking Content, and so does `token()` without `token`. Older Content doesn't send `permissions`; then nothing is checked before asking, and `openEntry` resolves as soon as it has asked, since that Content doesn't answer it.
+`context.permissions` is what the Organization granted, and is missing on older Content. A new permission in your manifest applies only once an admin accepts the plugin's update in Content, so until then it is the installed manifest's, not the one you serve. Check it to hide navigation until it's granted: without `navigate`, `openEntry` and `newEntry` reject with `not_granted` without asking Content, and so does `token()` without `token`. Without `permissions`, nothing is checked before asking, and `openEntry` resolves as soon as it has asked, since that Content doesn't answer it.
 
 A page hides New from someone who may not create: `context.can.create` is whether the person's role may create entries, and `context.can.publish` whether they may publish in this environment (in a reviewed one, admins only). Neither asks for a permission.
 

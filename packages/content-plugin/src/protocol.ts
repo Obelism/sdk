@@ -37,7 +37,7 @@ export type PluginContext = {
 	// The permissions the Organization granted: the installed manifest's,
 	// which lag the one you serve until an admin accepts the update. Older
 	// Content leaves it out: then they're unknown.
-	permissions: Array<PluginPermission>
+	permissions?: Array<PluginPermission> | undefined
 	space: { spaceId: string; name: string }
 	environment: string
 	theme: 'light' | 'dark'
