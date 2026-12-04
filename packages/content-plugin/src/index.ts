@@ -54,7 +54,8 @@ export type Plugin = {
 	// `field`. On a page, with the `navigate` permission; an entry outside the
 	// plugin's environment gets a toast instead. Resolves once Content opens
 	// it; rejects with a PluginError when it doesn't (`not_granted` without
-	// asking when `context.permissions` lacks `navigate`).
+	// asking when `context.permissions` lacks `navigate`). Content that sends
+	// no `context.permissions` doesn't answer: then it resolves once asked.
 	openEntry: (
 		entryId: string,
 		options?: { locale?: string | undefined; field?: string | undefined },
@@ -189,17 +190,22 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 					token,
 					expiresAt,
 				})),
-			openEntry: (entryId, options = {}) =>
-				notGranted('navigate') ??
-				request(
-					{
-						type: 'openEntry',
-						entryId,
-						...(options.locale === undefined ? {} : { locale: options.locale }),
-						...(options.field === undefined ? {} : { field: options.field }),
-					},
-					'entryOpened',
-				).then(() => undefined),
+			openEntry: (entryId, options = {}) => {
+				const message = {
+					type: 'openEntry',
+					entryId,
+					...(options.locale === undefined ? {} : { locale: options.locale }),
+					...(options.field === undefined ? {} : { field: options.field }),
+				}
+				if (!context?.permissions) {
+					send(message)
+					return Promise.resolve()
+				}
+				return (
+					notGranted('navigate') ??
+					request(message, 'entryOpened').then(() => undefined)
+				)
+			},
 			newEntry: ({ contentType, parent }) =>
 				notGranted('navigate') ??
 				request(

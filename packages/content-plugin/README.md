@@ -115,7 +115,7 @@ When Content doesn't do what was asked, `openEntry`, `newEntry` and `token()` re
 - `refused`: Content or the person's role said no
 - `invalid`: the request itself was wrong
 
-`context.permissions` is what the Organization granted. A new permission in your manifest applies only once an admin accepts the plugin's update in Content, so until then it is the installed manifest's, not the one you serve. Check it to hide navigation until it's granted: without `navigate`, `openEntry` and `newEntry` reject with `not_granted` without asking Content, and so does `token()` without `token`. Older Content doesn't send `permissions`; then nothing is checked before asking.
+`context.permissions` is what the Organization granted. A new permission in your manifest applies only once an admin accepts the plugin's update in Content, so until then it is the installed manifest's, not the one you serve. Check it to hide navigation until it's granted: without `navigate`, `openEntry` and `newEntry` reject with `not_granted` without asking Content, and so does `token()` without `token`. Older Content doesn't send `permissions`; then nothing is checked before asking, and `openEntry` resolves as soon as it has asked, since that Content doesn't answer it.
 
 A page hides New from someone who may not create: `context.can.create` is whether the person's role may create entries, and `context.can.publish` whether they may publish in this environment (in a reviewed one, admins only). Neither asks for a permission.
 

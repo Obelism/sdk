@@ -160,11 +160,14 @@ describe('connect', () => {
 		const plugin = await connecting
 
 		let sent = next(port)
-		const opened = plugin.openEntry('e1')
-		const open = (await sent) as { id: string; type: string }
-		expect(open.type).toBe('openEntry')
-		port.postMessage({ type: 'error', id: open.id, message: 'Refused' })
-		const refused = await opened.catch((error: unknown) => error)
+		await expect(plugin.openEntry('e1')).resolves.toBeUndefined()
+		expect(await sent).toEqual({ type: 'openEntry', entryId: 'e1' })
+
+		sent = next(port)
+		const created = plugin.newEntry({ contentType: 'stockist' })
+		const { id } = (await sent) as { id: string }
+		port.postMessage({ type: 'error', id, message: 'Refused' })
+		const refused = await created.catch((error: unknown) => error)
 		expect(refused).toBeInstanceOf(PluginError)
 		expect(refused).toMatchObject({ message: 'Refused', code: undefined })
 

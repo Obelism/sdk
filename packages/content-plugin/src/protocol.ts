@@ -35,7 +35,7 @@ export type PluginContext = {
 	// Neither asks for a permission.
 	can: { create: boolean; publish: boolean }
 	// The permissions the Organization granted: the installed manifest's,
-	// which lag the one you serve until an admin accepts the update. older
+	// which lag the one you serve until an admin accepts the update. Older
 	// Content leaves it out: then they're unknown.
 	permissions: Array<PluginPermission>
 	space: { spaceId: string; name: string }
