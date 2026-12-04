@@ -60,6 +60,82 @@ describe('connect', () => {
 		plugin.disconnect()
 	})
 
+	it('opens entries and Content’s New entry dialog', async () => {
+		const connecting = connect({ autoHeight: false })
+		const port = init()
+		await next(port)
+		port.postMessage({ ...CONTEXT, location: 'page' })
+		const plugin = await connecting
+
+		let sent = next(port)
+		plugin.openEntry('e1')
+		expect(await sent).toEqual({ type: 'openEntry', entryId: 'e1' })
+
+		sent = next(port)
+		plugin.openEntry('e1', { locale: 'nl', field: 'coordinates' })
+		expect(await sent).toEqual({
+			type: 'openEntry',
+			entryId: 'e1',
+			locale: 'nl',
+			field: 'coordinates',
+		})
+
+		sent = next(port)
+		let created = plugin.newEntry({ contentType: 'stockist' })
+		const asked = (await sent) as { id: string }
+		expect(asked).toEqual({
+			type: 'newEntry',
+			contentType: 'stockist',
+			id: asked.id,
+		})
+		port.postMessage({ type: 'entryCreated', id: asked.id, entryId: 'e2' })
+		expect(await created).toBe('e2')
+
+		sent = next(port)
+		created = plugin.newEntry({ contentType: 'stockist', parent: 'stockists' })
+		const cancelled = (await sent) as { id: string; parent: string }
+		expect(cancelled.parent).toBe('stockists')
+		port.postMessage({ type: 'entryCreated', id: cancelled.id, entryId: null })
+		expect(await created).toBeNull()
+
+		sent = next(port)
+		created = plugin.newEntry({ contentType: 'stockist' })
+		const { id } = (await sent) as { id: string }
+		port.postMessage({ type: 'error', id, message: 'Readers can’t create' })
+		await expect(created).rejects.toThrow('Readers can’t create')
+		plugin.disconnect()
+	})
+
+	it('answers a token beside a pending newEntry', async () => {
+		const connecting = connect({ autoHeight: false })
+		const port = init()
+		await next(port)
+		port.postMessage({ ...CONTEXT, location: 'page' })
+		const plugin = await connecting
+
+		let sent = next(port)
+		const created = plugin.newEntry({ contentType: 'stockist' })
+		const entryRequest = (await sent) as { id: string }
+		sent = next(port)
+		const token = plugin.token()
+		const tokenRequest = (await sent) as { id: string }
+
+		port.postMessage({
+			type: 'token',
+			id: tokenRequest.id,
+			token: 'jwt',
+			expiresAt: 'later',
+		})
+		expect(await token).toEqual({ token: 'jwt', expiresAt: 'later' })
+		port.postMessage({
+			type: 'entryCreated',
+			id: entryRequest.id,
+			entryId: 'e3',
+		})
+		expect(await created).toBe('e3')
+		plugin.disconnect()
+	})
+
 	it('ignores an init from another origin', async () => {
 		const connecting = connect({ autoHeight: false, timeout: 50 })
 		init('https://evil.example.com')
