@@ -6,6 +6,14 @@ export const PROTOCOL = 1
 
 export type PluginLocation = 'field' | 'page'
 
+export type PluginPermission = 'entry:read' | 'user' | 'token' | 'navigate'
+
+// `not_granted`: the Organization hasn't granted the permission it needs.
+// `not_available`: not here (a field asking to navigate). `refused`: Content
+// or the person's role said no. `invalid`: the message itself was wrong.
+export type PluginErrorCode =
+	'not_granted' | 'not_available' | 'refused' | 'invalid'
+
 export type PluginContext = {
 	location: PluginLocation
 	pluginId: string
@@ -26,6 +34,10 @@ export type PluginContext = {
 	// whether they may publish here (in a reviewed environment, admins only).
 	// Neither asks for a permission.
 	can: { create: boolean; publish: boolean }
+	// The permissions the Organization granted: the installed manifest's,
+	// which lag the one you serve until an admin accepts the update. Older
+	// Content leaves it out: then they're unknown.
+	permissions?: Array<PluginPermission> | undefined
 	space: { spaceId: string; name: string }
 	environment: string
 	theme: 'light' | 'dark'
@@ -54,7 +66,13 @@ export type HostMessage =
 	| { type: 'entry'; entry: PluginEntry }
 	| { type: 'token'; id: string; token: string; expiresAt: string }
 	| { type: 'entryCreated'; id: string; entryId: string | null }
-	| { type: 'error'; id?: string | undefined; message: string }
+	| { type: 'entryOpened'; id: string }
+	| {
+			type: 'error'
+			id?: string | undefined
+			message: string
+			code?: PluginErrorCode | undefined
+	  }
 
 export type OpenEntryRequest = {
 	entryId: string
@@ -74,5 +92,5 @@ export type PluginMessage =
 	| { type: 'openLink'; url: string }
 	| { type: 'toast'; message: string; tone?: ToastTone | undefined }
 	| { type: 'token'; id: string }
-	| ({ type: 'openEntry' } & OpenEntryRequest)
+	| ({ type: 'openEntry'; id?: string | undefined } & OpenEntryRequest)
 	| ({ type: 'newEntry'; id: string } & NewEntryRequest)

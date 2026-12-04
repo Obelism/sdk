@@ -106,31 +106,51 @@ const report = await fetch('/api/report', {
 
 ## Opening entries
 
-A page can send the person to an entry and open Content's New entry dialog, with `"permissions": ["navigate"]` in its manifest (and `token` to read the entries). Both work on a page only. Content checks the person's role, so a reader can't create, and shows a toast when it refuses; `newEntry` then rejects with `Refused`, whatever the reason (the toast tells the person which). The plugin creates nothing itself: `newEntry` resolves with the new entry's id, or `null` when the dialog is closed. `openEntry` ignores a `locale` the Space doesn't have and a `field` the entry's type doesn't have, and opens the form as usual.
+A page can send the person to an entry and open Content's New entry dialog, with `"permissions": ["navigate"]` in its manifest (and `token` to read the entries). Both work on a page only. Content checks the person's role, so a reader can't create, and shows a toast when it refuses. The plugin creates nothing itself: `newEntry` resolves with the new entry's id, or `null` when the dialog is closed. `openEntry` resolves once Content opens the entry, and ignores a `locale` the Space doesn't have and a `field` the entry's type doesn't have, opening the form as usual.
+
+When Content doesn't do what was asked, `openEntry`, `newEntry` and `token()` reject with a `PluginError`. Its message is Content's (`Refused` for a refused `newEntry`, whatever the reason: the toast tells the person which), and its `code`, when Content sends one, says why:
+
+- `not_granted`: the Organization hasn't granted the permission it needs (`navigate isn't granted to this plugin`)
+- `not_available`: not here, such as navigating from a field
+- `refused`: Content or the person's role said no
+- `invalid`: the request itself was wrong
+
+`context.permissions` is what the Organization granted, and is missing on older Content. A new permission in your manifest applies only once an admin accepts the plugin's update in Content, so until then it is the installed manifest's, not the one you serve. Check it to hide navigation until it's granted: without `navigate`, `openEntry` and `newEntry` reject with `not_granted` without asking Content, and so does `token()` without `token`. Without `permissions`, nothing is checked before asking, and `openEntry` resolves as soon as it has asked, since that Content doesn't answer it.
 
 A page hides New from someone who may not create: `context.can.create` is whether the person's role may create entries, and `context.can.publish` whether they may publish in this environment (in a reviewed one, admins only). Neither asks for a permission.
 
 ```ts
-import { connect } from '@obelism/content-plugin'
+import { connect, PluginError } from '@obelism/content-plugin'
 
 const plugin = await connect()
+const navigates = plugin.context.permissions?.includes('navigate') ?? true
 const { token } = await plugin.token()
 const problems = await fetch('/api/stockists/problems', {
 	headers: { Authorization: `Bearer ${token}` },
 }).then((response) => response.json())
 
 for (const entry of problems) {
-	const row = list.appendChild(document.createElement('button'))
+	const row = list.appendChild(
+		document.createElement(navigates ? 'button' : 'span'),
+	)
 	row.textContent = entry.name
-	row.onclick = () => plugin.openEntry(entry.id, { field: 'coordinates' })
+	if (navigates) {
+		row.onclick = () =>
+			plugin.openEntry(entry.id, { field: 'coordinates' }).catch(() => {})
+	}
 }
 
+newButton.hidden = !navigates || !plugin.context.can.create
 newButton.onclick = async () => {
-	const id = await plugin.newEntry({
-		contentType: 'stockist',
-		parent: 'stockists',
-	})
-	if (id) plugin.openEntry(id)
+	try {
+		const id = await plugin.newEntry({
+			contentType: 'stockist',
+			parent: 'stockists',
+		})
+		if (id) await plugin.openEntry(id)
+	} catch (error) {
+		if (!(error instanceof PluginError)) throw error
+	}
 }
 ```
 
