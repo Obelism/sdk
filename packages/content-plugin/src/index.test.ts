@@ -38,17 +38,24 @@ const CONTEXT = {
 class TestResizeObserver {
 	static all: TestResizeObserver[] = []
 	readonly callback: ResizeObserverCallback
+	readonly observed = new Set<Element>()
 
 	constructor(callback: ResizeObserverCallback) {
 		this.callback = callback
 		TestResizeObserver.all.push(this)
 	}
 
-	observe() {}
+	observe(element: Element) {
+		this.observed.add(element)
+	}
 
-	unobserve() {}
+	unobserve(element: Element) {
+		this.observed.delete(element)
+	}
 
-	disconnect() {}
+	disconnect() {
+		this.observed.clear()
+	}
 
 	trigger() {
 		this.callback([], this as unknown as ResizeObserver)
@@ -62,12 +69,20 @@ const stubResizeObserver = () => {
 }
 
 const setBodyHeight = (height: number) => {
-	document.body.getBoundingClientRect = () => ({ height }) as DOMRect
+	document.body.getBoundingClientRect = () => ({ top: 0, height }) as DOMRect
+}
+
+const addChild = (bottom: number) => {
+	const child = document.createElement('div')
+	child.getBoundingClientRect = () => ({ top: 0, bottom }) as DOMRect
+	document.body.appendChild(child)
+	return child
 }
 
 const wait = () => new Promise((resolve) => setTimeout(resolve, 10))
 
 afterEach(() => {
+	document.body.replaceChildren()
 	document.body.removeAttribute('style')
 	Reflect.deleteProperty(document.body, 'getBoundingClientRect')
 	Reflect.deleteProperty(globalThis, 'ResizeObserver')
@@ -262,6 +277,9 @@ describe('connect', () => {
 		})
 		const plugin = await connecting
 
+		const displays: (string | undefined)[] = []
+		plugin.onContext((context) => displays.push(context.display))
+
 		let sent = next(port)
 		const expanding = plugin.expand()
 		const asked = (await sent) as { id: string }
@@ -289,6 +307,7 @@ describe('connect', () => {
 		})
 		await expect(collapsing).resolves.toBeUndefined()
 		expect(plugin.context.display).toBe('inline')
+		expect(displays).toEqual(['expanded', 'inline'])
 		plugin.disconnect()
 	})
 
@@ -384,6 +403,58 @@ describe('connect', () => {
 		sent = next(port)
 		observers[0]!.trigger()
 		expect(await sent).toEqual({ type: 'height', height: 220 })
+		plugin.disconnect()
+	})
+
+	it('takes a child’s height even when it overflows the body', async () => {
+		const observers = stubResizeObserver()
+		setBodyHeight(300)
+		const child = addChild(900)
+		const connecting = connect()
+		const port = init()
+		await next(port)
+		port.postMessage(CONTEXT)
+		const plugin = await connecting
+		expect(observers[0]!.observed).toEqual(new Set([document.body, child]))
+
+		const sent = next(port)
+		observers[0]!.trigger()
+		expect(await sent).toEqual({ type: 'height', height: 900 })
+		plugin.disconnect()
+	})
+
+	it('shrinks even when the body fills the frame', async () => {
+		const observers = stubResizeObserver()
+		document.body.style.minHeight = '100vh'
+		setBodyHeight(500)
+		addChild(200)
+		const connecting = connect()
+		const port = init()
+		await next(port)
+		port.postMessage(CONTEXT)
+		const plugin = await connecting
+
+		const sent = next(port)
+		observers[0]!.trigger()
+		expect(await sent).toEqual({ type: 'height', height: 200 })
+		plugin.disconnect()
+	})
+
+	it('watches a child added after it connected', async () => {
+		const observers = stubResizeObserver()
+		setBodyHeight(500)
+		const connecting = connect()
+		const port = init()
+		await next(port)
+		port.postMessage(CONTEXT)
+		const plugin = await connecting
+
+		const sent: unknown[] = []
+		port.onmessage = ({ data }) => sent.push(data)
+		const child = addChild(640)
+		await wait()
+		expect(observers[0]!.observed.has(child)).toBe(true)
+		expect(sent).toEqual([{ type: 'height', height: 640 }])
 		plugin.disconnect()
 	})
 

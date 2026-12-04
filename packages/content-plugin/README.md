@@ -199,9 +199,9 @@ A field sits in the form's column, its frame sized to its content. A plugin that
 }
 ```
 
-`expandable` has Content draw its own Expand button on the field. `width: "full"` spans the whole content area: the entry page's aside moves below the form. Like any manifest change, both apply once an admin accepts the plugin's update.
+`expandable` is the consent: Content draws its own Expand button on the field and lets the plugin expand there. `width: "full"` spans the whole content area: the entry page's aside moves below the form. Like any manifest change, both apply once an admin accepts the plugin's update.
 
-Any field plugin may call `plugin.expand()` itself, `expandable` or not, and `plugin.collapse()` goes back. Both resolve once Content has applied it, and reject with a `PluginError`, code `not_available`, where expanding isn't offered: in the canvas panel, in the site form, and on Content from before this. There `context.expandable` is false or missing, and the SDK doesn't ask.
+With `expandable: true`, `plugin.expand()` gives the field the entry page and `plugin.collapse()` hands it back. Both resolve once Content has applied it, and reject with a `PluginError`: code `not_available` where there is no consent or no entry page (the canvas panel, the site form, and Content from before this, where `context.expandable` is false or missing and the SDK doesn't ask), and code `refused` when Content declines, such as within three seconds of the person collapsing it themselves.
 
 `context.display` is `'inline'` or `'expanded'`, and `context.expandable` says whether expanding works here, so a plugin can show a compact summary inline and its full editor when expanded:
 
@@ -223,8 +223,8 @@ render()
 
 `plugin.onContext` fires on every change (React's `usePlugin` keeps `context` current for you), as Content sends the whole context again. `context.viewportHeight` is the CSS pixels a plugin can use: the viewport below Content's entry bar inline, the frame's own height expanded. Use it rather than `100vh`, which inside a frame is the frame's own height and so grows with the height `autoHeight` sets.
 
-While `context.display` is `'expanded'`, the SDK listens for Escape in the frame and collapses on it, unless the event was already handled, so add no Escape handling of your own. Content's Back button and its own Escape do the same.
+While `context.display` is `'expanded'`, the SDK listens for Escape in the frame and collapses on it, unless the event was already handled, so add no Escape handling of your own. Content's Back button always works.
 
-A frame's height maxes at 20000 px, `setHeight` and `autoHeight` alike. With `autoHeight` (on by default), the SDK measures the page's content, so the frame shrinks again when a field gets shorter, and pauses while expanded, where Content sizes the frame to the available viewport; on collapsing it reports the content's height again. The form scrolls, not the plugin.
+A frame's height maxes at 20000 px, `setHeight` and `autoHeight` alike. With `autoHeight` (on by default), the SDK measures the page's content — its children's extent, not the document or the body's box — so the frame grows with content that overflows the body and shrinks again when a field gets shorter. It pauses while expanded, where Content sizes the frame to the available viewport, and reports the content's height again on collapsing. The form scrolls, not the plugin. Avoid `height: 100%` and `min-height: 100vh` on the body: they tie it to the frame and fight the measuring.
 
-Fullscreen is the plugin's own: call `element.requestFullscreen()` from a click, on the entry page. The frame allows it there, not in the site form, where the form is nested in the site's own page.
+Fullscreen is the plugin's own: with `expandable: true`, on the entry page, call `element.requestFullscreen()` from a click. The frame allows it there, not in the site form, where the form is nested in the site's own page.

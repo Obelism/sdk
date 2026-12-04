@@ -16,13 +16,10 @@ import type {
 
 export {
 	PROTOCOL,
-	type ManifestFieldLocation,
 	type PluginContext,
 	type PluginDisplay,
 	type PluginEntry,
 	type PluginErrorCode,
-	type PluginFieldType,
-	type PluginFieldWidth,
 	type PluginLocation,
 	type PluginPermission,
 	type ToastTone,
@@ -51,15 +48,18 @@ export type Plugin = {
 	setHeight: (height: number) => void
 	openLink: (url: string) => void
 	toast: (message: string, tone?: ToastTone) => void
-	// Gives the field the entry page (a manifest's `expandable` only adds
-	// Content's own Expand button; any field plugin may ask). Resolves once
-	// Content applied it, when `context.display` is `expanded`; rejects with
-	// a PluginError, code `not_available`, without asking where expanding
-	// isn't offered: the canvas panel, the site form, and Content from
-	// before this (`context.expandable` false or missing).
+	// Gives the field the entry page, where the installed manifest says
+	// `expandable: true` and the person has the entry page: that consent is
+	// also what gets the frame fullscreen, and it is Content's Expand button
+	// too. Resolves once Content applied it, when `context.display` is
+	// `expanded`; rejects with a PluginError, code `not_available`, without
+	// asking where there is no consent or no entry page (the canvas panel,
+	// the site form, and Content from before this, where `context.expandable`
+	// is false or missing), and code `refused` when Content declines, such as
+	// within three seconds of the person collapsing it.
 	expand: () => Promise<void>
 	// Back to the form's column. Resolves once Content applied it, with the
-	// same `not_available` refusal as `expand()`.
+	// same refusals as `expand()`. Content's own Back button always works.
 	collapse: () => Promise<void>
 	// A five-minute token for the plugin's backend, with the `token`
 	// permission (verify it with @obelism/content-plugin/server). Rejects
@@ -170,6 +170,8 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 		>()
 		let context: PluginContext | null = null
 		let observer: ResizeObserver | undefined
+		let mutations: MutationObserver | undefined
+		const observedElements = new Set<Element>()
 		let lastHeight: number | null = null
 		let watchingEscape = false
 		const send = (message: unknown) => port.postMessage(message)
@@ -254,21 +256,35 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 			onContext: contextChanged.add,
 			disconnect: () => {
 				observer?.disconnect()
+				mutations?.disconnect()
 				target.removeEventListener('keydown', collapseOnEscape)
 				port.close()
 			},
 		}
 
-		// The content's own height plus the body's margins: the frame takes
-		// it, so the form scrolls and the plugin doesn't. Document's
-		// scrollHeight can't go below the frame itself, so it never shrinks.
+		// The content's own extent: body's children, plus body's padding,
+		// border and margins. The body's box is no use: `height: 100%` and
+		// `min-height: 100vh` pin it to the frame so it never shrinks, and a
+		// child that overflows it doesn't resize it.
+		const pixels = (value: string) => Number.parseFloat(value) || 0
 		const measureHeight = () => {
-			const root = target.document.body ?? target.document.documentElement
-			const styles = target.getComputedStyle(root)
-			const margins =
-				(Number.parseFloat(styles.marginTop) || 0) +
-				(Number.parseFloat(styles.marginBottom) || 0)
-			return Math.ceil(root.getBoundingClientRect().height + margins)
+			const document = target.document
+			const body = document.body ?? document.documentElement
+			const styles = target.getComputedStyle(body)
+			const top = body.getBoundingClientRect().top
+			const margins = pixels(styles.marginTop) + pixels(styles.marginBottom)
+			let bottom = 0
+			for (const child of Array.from(body.children)) {
+				bottom = Math.max(bottom, child.getBoundingClientRect().bottom - top)
+			}
+			// Text, or everything out of flow: the body's own height then.
+			if (bottom === 0) return body.getBoundingClientRect().height + margins
+			return (
+				bottom +
+				pixels(styles.paddingBottom) +
+				pixels(styles.borderBottomWidth) +
+				margins
+			)
 		}
 		const reportHeight = (force: boolean) => {
 			// Expanded, Content sizes the frame to the viewport.
@@ -282,6 +298,21 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 			if (event.key !== 'Escape' || event.defaultPrevented || event.repeat)
 				return
 			plugin.collapse().catch(() => undefined)
+		}
+		// The body's children change without the body resizing (a block
+		// rendered below the fold, a taller child in an overflow): watch them
+		// too, and the body itself for the ones added.
+		const observeContent = () => {
+			if (!observer) return
+			const body = target.document.body
+			const elements = body
+				? [body, ...Array.from(body.children)]
+				: [target.document.documentElement]
+			for (const element of elements) {
+				if (observedElements.has(element)) continue
+				observedElements.add(element)
+				observer.observe(element)
+			}
 		}
 		const applyDisplay = (
 			display: PluginDisplay,
@@ -323,7 +354,10 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 					const waiting = pending.get(data.id)
 					if (waiting?.reply !== data.type) return
 					pending.delete(data.id)
-					applyDisplay(data.display, context?.display)
+					if (context) {
+						applyDisplay(data.display, context.display)
+						contextChanged.emit({ ...context })
+					}
 					waiting.resolve(data)
 					return
 				}
@@ -348,9 +382,16 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 		port.start()
 
 		if (autoHeight && typeof ResizeObserver !== 'undefined') {
-			const root = target.document.body ?? target.document.documentElement
 			observer = new ResizeObserver(() => reportHeight(false))
-			observer.observe(root)
+			observeContent()
+			const body = target.document.body
+			if (body && typeof MutationObserver !== 'undefined') {
+				mutations = new MutationObserver(() => {
+					observeContent()
+					reportHeight(false)
+				})
+				mutations.observe(body, { childList: true, subtree: true })
+			}
 		}
 		send({ type: 'ready' })
 	})
@@ -395,7 +436,8 @@ export const MANIFEST_SCHEMA = {
 									],
 								},
 							},
-							// Content draws its own Expand button on the field.
+							// Expanding needs this: Content's Expand button, the
+							// frame's fullscreen, and expand().
 							expandable: { type: 'boolean' },
 							// The whole content area, the entry page's aside
 							// moving below the form.

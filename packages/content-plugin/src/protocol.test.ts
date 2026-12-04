@@ -5,10 +5,7 @@ import {
 	PROTOCOL,
 	type ContextMessage,
 	type HostMessage,
-	type ManifestFieldLocation,
 	type PluginContext,
-	type PluginFieldType,
-	type PluginFieldWidth,
 	type PluginMessage,
 	type PluginPermission,
 } from './protocol'
@@ -89,23 +86,13 @@ describe('protocol', () => {
 	})
 
 	it('names the field location the manifest schema allows', () => {
-		const location: ManifestFieldLocation = {
-			type: 'field',
-			fieldTypes: ['text', 'json'],
-			expandable: true,
-			width: 'full',
-		}
-		expect(location.fieldTypes).toEqual(['text', 'json'])
-		expectTypeOf<
-			(typeof location.fieldTypes)[number]
-		>().toEqualTypeOf<PluginFieldType>()
 		type Field = (typeof MANIFEST_SCHEMA.properties.locations.items.oneOf)[0]
-		expectTypeOf<
-			Field['properties']['fieldTypes']['items']['enum'][number]
-		>().toEqualTypeOf<PluginFieldType>()
-		expectTypeOf<
-			Field['properties']['width']['enum'][number]
-		>().toEqualTypeOf<PluginFieldWidth>()
+		const field = MANIFEST_SCHEMA.properties.locations.items.oneOf[0]
+		expect(field.properties.expandable).toEqual({ type: 'boolean' })
+		expect(field.properties.width.enum).toEqual(['form', 'full'])
+		expectTypeOf<Field['properties']['width']['enum'][number]>().toEqualTypeOf<
+			'form' | 'full'
+		>()
 	})
 
 	it('takes the messages Content reads', () => {

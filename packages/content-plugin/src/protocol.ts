@@ -11,34 +11,6 @@ export type PluginDisplay = 'inline' | 'expanded'
 
 export type PluginPermission = 'entry:read' | 'user' | 'token' | 'navigate'
 
-export type PluginFieldType =
-	| 'text'
-	| 'textarea'
-	| 'richtext'
-	| 'number'
-	| 'boolean'
-	| 'datetime'
-	| 'select'
-	| 'asset'
-	| 'reference'
-	| 'link'
-	| 'shopify'
-	| 'json'
-
-// `full` spans the content area: the entry page's aside moves below the
-// form.
-export type PluginFieldWidth = 'form' | 'full'
-
-// A field location in a plugin's manifest, which MANIFEST_SCHEMA describes.
-// `expandable` asks Content for its own Expand button on the field; any
-// field plugin may expand itself without it.
-export type ManifestFieldLocation = {
-	type: 'field'
-	fieldTypes: PluginFieldType[]
-	expandable?: boolean | undefined
-	width?: PluginFieldWidth | undefined
-}
-
 // `not_granted`: the Organization hasn't granted the permission it needs.
 // `not_available`: not here (a field asking to navigate). `refused`: Content
 // or the person's role said no. `invalid`: the message itself was wrong.
@@ -62,8 +34,10 @@ export type PluginContext = {
 	// For a field: `expanded` while it has the entry page. Content always
 	// sends it for a field; older Content leaves it out.
 	display?: PluginDisplay | undefined
-	// Whether expand() works here: the entry page, for any field plugin. False
-	// in the canvas panel and the site form, and absent on older Content.
+	// Whether expand() works here: the installed manifest says
+	// `expandable: true` and the field has the entry page. False without that
+	// consent and in the canvas panel and the site form; absent on older
+	// Content.
 	expandable?: boolean | undefined
 	// The CSS pixels a plugin can use: the viewport below Content's entry bar
 	// inline, the frame's own height expanded. Use it in place of `100vh`,
