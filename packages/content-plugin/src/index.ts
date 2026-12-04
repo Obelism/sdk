@@ -7,6 +7,7 @@ import { PROTOCOL } from './protocol'
 import type {
 	HostMessage,
 	PluginContext,
+	PluginDisplay,
 	PluginEntry,
 	PluginErrorCode,
 	PluginPermission,
@@ -16,6 +17,7 @@ import type {
 export {
 	PROTOCOL,
 	type PluginContext,
+	type PluginDisplay,
 	type PluginEntry,
 	type PluginErrorCode,
 	type PluginLocation,
@@ -40,11 +42,25 @@ export type Plugin = {
 	// A field's new value: an unsaved change the editor reviews and saves.
 	// JSON, up to 1 MB. Ignored while read-only.
 	setValue: (value: unknown) => void
-	// The frame's height in pixels (0–4000). connect() keeps it in step
-	// with the page's own unless `autoHeight: false`.
+	// The frame's height in pixels (0–20000). connect() keeps it in step
+	// with the page's own unless `autoHeight: false`, and leaves it to
+	// Content while expanded.
 	setHeight: (height: number) => void
 	openLink: (url: string) => void
 	toast: (message: string, tone?: ToastTone) => void
+	// Gives the field the entry page, where the installed manifest says
+	// `expandable: true` and the person has the entry page: that consent is
+	// also what gets the frame fullscreen, and it is Content's Expand button
+	// too. Resolves once Content applied it, when `context.display` is
+	// `expanded`; rejects with a PluginError, code `not_available`, without
+	// asking where there is no consent or no entry page (the canvas panel,
+	// the site form, and Content from before this, where `context.expandable`
+	// is false or missing), and code `refused` when Content declines, such as
+	// within three seconds of the person collapsing it.
+	expand: () => Promise<void>
+	// Back to the form's column. Resolves once Content applied it, with the
+	// same refusals as `expand()`. Content's own Back button always works.
+	collapse: () => Promise<void>
 	// A five-minute token for the plugin's backend, with the `token`
 	// permission (verify it with @obelism/content-plugin/server). Rejects
 	// with a PluginError, code `not_granted`, without asking Content when
@@ -75,7 +91,7 @@ export type Plugin = {
 	onValue: (listener: (value: unknown) => void) => () => void
 	// The entry changed, with `entry:read`.
 	onEntry: (listener: (entry: PluginEntry) => void) => () => void
-	// The context changed (the language, read-only).
+	// The context changed (the language, display, read-only).
 	onContext: (listener: (context: PluginContext) => void) => () => void
 	disconnect: () => void
 }
@@ -91,6 +107,9 @@ export type ConnectOptions = {
 }
 
 export const CONTENT_ORIGIN = 'https://content.obelism.studio'
+
+// Content's ceiling for a field's frame, in pixels.
+const MAX_HEIGHT = 20_000
 
 const listeners = <T>() => {
 	const set = new Set<(value: T) => void>()
@@ -139,7 +158,7 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 		const contextChanged = listeners<PluginContext>()
 		type Reply = Extract<
 			HostMessage,
-			{ type: 'token' | 'entryCreated' | 'entryOpened' }
+			{ type: 'token' | 'entryCreated' | 'entryOpened' | 'displayChanged' }
 		>
 		const pending = new Map<
 			string,
@@ -151,6 +170,10 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 		>()
 		let context: PluginContext | null = null
 		let observer: ResizeObserver | undefined
+		let mutations: MutationObserver | undefined
+		const observedElements = new Set<Element>()
+		let lastHeight: number | null = null
+		let watchingEscape = false
 		const send = (message: unknown) => port.postMessage(message)
 		const request = <T extends Reply['type']>(
 			message: { type: string } & Record<string, unknown>,
@@ -174,6 +197,16 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 						),
 					)
 				: null
+		// Rejects without asking where expanding isn't offered, and on Content
+		// from before this, which doesn't answer the message.
+		const requestDisplay = (display: PluginDisplay) =>
+			context?.expandable === true
+				? request({ type: 'display', display }, 'displayChanged').then(
+						() => undefined,
+					)
+				: Promise.reject(
+						new PluginError("Expanding isn't available here", 'not_available'),
+					)
 
 		const plugin: Plugin = {
 			get context() {
@@ -184,6 +217,8 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 			openLink: (url) => send({ type: 'openLink', url }),
 			toast: (message, tone = 'neutral') =>
 				send({ type: 'toast', message, tone }),
+			expand: () => requestDisplay('expanded'),
+			collapse: () => requestDisplay('inline'),
 			token: () =>
 				notGranted('token') ??
 				request({ type: 'token' }, 'token').then(({ token, expiresAt }) => ({
@@ -221,8 +256,78 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 			onContext: contextChanged.add,
 			disconnect: () => {
 				observer?.disconnect()
+				mutations?.disconnect()
+				target.removeEventListener('keydown', collapseOnEscape)
 				port.close()
 			},
+		}
+
+		// The content's own extent: body's children, plus body's padding,
+		// border and margins. The body's box is no use: `height: 100%` and
+		// `min-height: 100vh` pin it to the frame so it never shrinks, and a
+		// child that overflows it doesn't resize it.
+		const pixels = (value: string) => Number.parseFloat(value) || 0
+		const measureHeight = () => {
+			const document = target.document
+			const body = document.body ?? document.documentElement
+			const styles = target.getComputedStyle(body)
+			const top = body.getBoundingClientRect().top
+			const margins = pixels(styles.marginTop) + pixels(styles.marginBottom)
+			let bottom = 0
+			for (const child of Array.from(body.children)) {
+				bottom = Math.max(bottom, child.getBoundingClientRect().bottom - top)
+			}
+			// Text, or everything out of flow: the body's own height then.
+			if (bottom === 0) return body.getBoundingClientRect().height + margins
+			return (
+				bottom +
+				pixels(styles.paddingBottom) +
+				pixels(styles.borderBottomWidth) +
+				margins
+			)
+		}
+		const reportHeight = (force: boolean) => {
+			// Expanded, Content sizes the frame to the viewport.
+			if (context?.display === 'expanded') return
+			const height = Math.min(measureHeight(), MAX_HEIGHT)
+			if (!force && height === lastHeight) return
+			lastHeight = height
+			plugin.setHeight(height)
+		}
+		const collapseOnEscape = (event: KeyboardEvent) => {
+			if (event.key !== 'Escape' || event.defaultPrevented || event.repeat)
+				return
+			plugin.collapse().catch(() => undefined)
+		}
+		// The body's children change without the body resizing (a block
+		// rendered below the fold, a taller child in an overflow): watch them
+		// too, and the body itself for the ones added.
+		const observeContent = () => {
+			if (!observer) return
+			const body = target.document.body
+			const elements = body
+				? [body, ...Array.from(body.children)]
+				: [target.document.documentElement]
+			for (const element of elements) {
+				if (observedElements.has(element)) continue
+				observedElements.add(element)
+				observer.observe(element)
+			}
+		}
+		const applyDisplay = (
+			display: PluginDisplay,
+			previous: PluginDisplay | undefined,
+		) => {
+			if (!context) return
+			context = { ...context, display }
+			const expanded = display === 'expanded'
+			if (expanded !== watchingEscape) {
+				watchingEscape = expanded
+				if (expanded) target.addEventListener('keydown', collapseOnEscape)
+				else target.removeEventListener('keydown', collapseOnEscape)
+			}
+			// Back inline, the height Content ignored while expanded.
+			if (previous === 'expanded' && !expanded) reportHeight(true)
 		}
 
 		port.onmessage = ({ data }: MessageEvent<HostMessage>) => {
@@ -230,7 +335,9 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 				case 'context': {
 					const { type: _, protocol: __, ...next } = data
 					const first = context === null
+					const previous = context?.display
 					context = next
+					if (next.display) applyDisplay(next.display, previous)
 					if (first) resolve(plugin)
 					else contextChanged.emit(next)
 					return
@@ -243,6 +350,17 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 					if (context) context = { ...context, entry: data.entry }
 					entry.emit(data.entry)
 					return
+				case 'displayChanged': {
+					const waiting = pending.get(data.id)
+					if (waiting?.reply !== data.type) return
+					pending.delete(data.id)
+					if (context) {
+						applyDisplay(data.display, context.display)
+						contextChanged.emit({ ...context })
+					}
+					waiting.resolve(data)
+					return
+				}
 				case 'token':
 				case 'entryCreated':
 				case 'entryOpened': {
@@ -264,11 +382,16 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 		port.start()
 
 		if (autoHeight && typeof ResizeObserver !== 'undefined') {
-			const body = target.document.documentElement
-			observer = new ResizeObserver(() =>
-				plugin.setHeight(Math.ceil(body.scrollHeight)),
-			)
-			observer.observe(body)
+			observer = new ResizeObserver(() => reportHeight(false))
+			observeContent()
+			const body = target.document.body
+			if (body && typeof MutationObserver !== 'undefined') {
+				mutations = new MutationObserver(() => {
+					observeContent()
+					reportHeight(false)
+				})
+				mutations.observe(body, { childList: true, subtree: true })
+			}
 		}
 		send({ type: 'ready' })
 	})
@@ -313,6 +436,12 @@ export const MANIFEST_SCHEMA = {
 									],
 								},
 							},
+							// Expanding needs this: Content's Expand button, the
+							// frame's fullscreen, and expand().
+							expandable: { type: 'boolean' },
+							// The whole content area, the entry page's aside
+							// moving below the form.
+							width: { enum: ['form', 'full'] },
 						},
 					},
 					{

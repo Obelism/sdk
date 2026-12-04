@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import { connect, CONTENT_ORIGIN, PluginError } from './index'
 
@@ -34,6 +34,59 @@ const CONTEXT = {
 	environment: 'develop',
 	theme: 'light',
 }
+
+class TestResizeObserver {
+	static all: TestResizeObserver[] = []
+	readonly callback: ResizeObserverCallback
+	readonly observed = new Set<Element>()
+
+	constructor(callback: ResizeObserverCallback) {
+		this.callback = callback
+		TestResizeObserver.all.push(this)
+	}
+
+	observe(element: Element) {
+		this.observed.add(element)
+	}
+
+	unobserve(element: Element) {
+		this.observed.delete(element)
+	}
+
+	disconnect() {
+		this.observed.clear()
+	}
+
+	trigger() {
+		this.callback([], this as unknown as ResizeObserver)
+	}
+}
+
+const stubResizeObserver = () => {
+	TestResizeObserver.all = []
+	Object.assign(globalThis, { ResizeObserver: TestResizeObserver })
+	return TestResizeObserver.all
+}
+
+const setBodyHeight = (height: number) => {
+	document.body.getBoundingClientRect = () => ({ top: 0, height }) as DOMRect
+}
+
+const addChild = (bottom: number) => {
+	const child = document.createElement('div')
+	child.getBoundingClientRect = () => ({ top: 0, bottom }) as DOMRect
+	document.body.appendChild(child)
+	return child
+}
+
+const wait = () => new Promise((resolve) => setTimeout(resolve, 10))
+
+afterEach(() => {
+	document.body.replaceChildren()
+	document.body.removeAttribute('style')
+	Reflect.deleteProperty(document.body, 'getBoundingClientRect')
+	Reflect.deleteProperty(globalThis, 'ResizeObserver')
+})
 
 describe('connect', () => {
 	it('speaks to Content over its port', async () => {
@@ -209,6 +262,221 @@ describe('connect', () => {
 			entryId: 'e3',
 		})
 		expect(await created).toBe('e3')
+		plugin.disconnect()
+	})
+
+	it('expands and collapses where Content offers it', async () => {
+		const connecting = connect({ autoHeight: false })
+		const port = init()
+		await next(port)
+		port.postMessage({
+			...CONTEXT,
+			display: 'inline',
+			expandable: true,
+			viewportHeight: 600,
+		})
+		const plugin = await connecting
+
+		const displays: (string | undefined)[] = []
+		plugin.onContext((context) => displays.push(context.display))
+
+		let sent = next(port)
+		const expanding = plugin.expand()
+		const asked = (await sent) as { id: string }
+		expect(asked).toEqual({
+			type: 'display',
+			display: 'expanded',
+			id: asked.id,
+		})
+		port.postMessage({
+			type: 'displayChanged',
+			id: asked.id,
+			display: 'expanded',
+		})
+		await expect(expanding).resolves.toBeUndefined()
+		expect(plugin.context.display).toBe('expanded')
+
+		sent = next(port)
+		const collapsing = plugin.collapse()
+		const again = (await sent) as { id: string }
+		expect(again).toEqual({ type: 'display', display: 'inline', id: again.id })
+		port.postMessage({
+			type: 'displayChanged',
+			id: again.id,
+			display: 'inline',
+		})
+		await expect(collapsing).resolves.toBeUndefined()
+		expect(plugin.context.display).toBe('inline')
+		expect(displays).toEqual(['expanded', 'inline'])
+		plugin.disconnect()
+	})
+
+	it('refuses to expand where it isn’t available, without asking', async () => {
+		const connecting = connect({ autoHeight: false })
+		const port = init()
+		await next(port)
+		port.postMessage({ ...CONTEXT, display: 'inline', expandable: false })
+		const plugin = await connecting
+
+		const sent: unknown[] = []
+		port.onmessage = ({ data }) => sent.push(data)
+		const refused = await plugin.expand().catch((error: unknown) => error)
+		expect(refused).toBeInstanceOf(PluginError)
+		expect(refused).toMatchObject({
+			message: "Expanding isn't available here",
+			code: 'not_available',
+		})
+		await expect(plugin.collapse()).rejects.toMatchObject({
+			code: 'not_available',
+		})
+
+		// Older Content: no `expandable` at all.
+		port.postMessage({ ...CONTEXT, display: 'inline' })
+		await wait()
+		await expect(plugin.expand()).rejects.toMatchObject({
+			code: 'not_available',
+		})
+		await wait()
+		expect(sent).toEqual([])
+		plugin.disconnect()
+	})
+
+	it('collapses on Escape while expanded, leaving one it didn’t get', async () => {
+		const connecting = connect({ autoHeight: false })
+		const port = init()
+		await next(port)
+		port.postMessage({ ...CONTEXT, display: 'expanded', expandable: true })
+		const plugin = await connecting
+
+		const sent: unknown[] = []
+		port.onmessage = ({ data }) => sent.push(data)
+
+		window.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Escape', repeat: true }),
+		)
+		const handled = new KeyboardEvent('keydown', {
+			key: 'Escape',
+			cancelable: true,
+		})
+		handled.preventDefault()
+		window.dispatchEvent(handled)
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+		await wait()
+		expect(sent).toEqual([])
+
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+		await wait()
+		expect(sent).toHaveLength(1)
+		const asked = sent[0] as { id: string }
+		expect(asked).toEqual({ type: 'display', display: 'inline', id: asked.id })
+
+		port.postMessage({
+			type: 'displayChanged',
+			id: asked.id,
+			display: 'inline',
+		})
+		port.postMessage({ ...CONTEXT, display: 'inline', expandable: true })
+		await wait()
+		sent.length = 0
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+		await wait()
+		expect(sent).toEqual([])
+		plugin.disconnect()
+	})
+
+	it('reports the content’s height, shrinking with it', async () => {
+		const observers = stubResizeObserver()
+		document.body.style.margin = '8px 0 12px'
+		setBodyHeight(800)
+		const connecting = connect()
+		const port = init()
+		await next(port)
+		port.postMessage(CONTEXT)
+		const plugin = await connecting
+		expect(TestResizeObserver.all).toHaveLength(1)
+
+		let sent = next(port)
+		observers[0]!.trigger()
+		expect(await sent).toEqual({ type: 'height', height: 820 })
+
+		setBodyHeight(200)
+		sent = next(port)
+		observers[0]!.trigger()
+		expect(await sent).toEqual({ type: 'height', height: 220 })
+		plugin.disconnect()
+	})
+
+	it('takes a child’s height even when it overflows the body', async () => {
+		const observers = stubResizeObserver()
+		setBodyHeight(300)
+		const child = addChild(900)
+		const connecting = connect()
+		const port = init()
+		await next(port)
+		port.postMessage(CONTEXT)
+		const plugin = await connecting
+		expect(observers[0]!.observed).toEqual(new Set([document.body, child]))
+
+		const sent = next(port)
+		observers[0]!.trigger()
+		expect(await sent).toEqual({ type: 'height', height: 900 })
+		plugin.disconnect()
+	})
+
+	it('shrinks even when the body fills the frame', async () => {
+		const observers = stubResizeObserver()
+		document.body.style.minHeight = '100vh'
+		setBodyHeight(500)
+		addChild(200)
+		const connecting = connect()
+		const port = init()
+		await next(port)
+		port.postMessage(CONTEXT)
+		const plugin = await connecting
+
+		const sent = next(port)
+		observers[0]!.trigger()
+		expect(await sent).toEqual({ type: 'height', height: 200 })
+		plugin.disconnect()
+	})
+
+	it('watches a child added after it connected', async () => {
+		const observers = stubResizeObserver()
+		setBodyHeight(500)
+		const connecting = connect()
+		const port = init()
+		await next(port)
+		port.postMessage(CONTEXT)
+		const plugin = await connecting
+
+		const sent: unknown[] = []
+		port.onmessage = ({ data }) => sent.push(data)
+		const child = addChild(640)
+		await wait()
+		expect(observers[0]!.observed.has(child)).toBe(true)
+		expect(sent).toEqual([{ type: 'height', height: 640 }])
+		plugin.disconnect()
+	})
+
+	it('holds its height while expanded and reports it again inline', async () => {
+		const observers = stubResizeObserver()
+		setBodyHeight(500)
+		const connecting = connect()
+		const port = init()
+		await next(port)
+		port.postMessage({ ...CONTEXT, display: 'expanded', expandable: true })
+		const plugin = await connecting
+
+		const sent: unknown[] = []
+		port.onmessage = ({ data }) => sent.push(data)
+		observers[0]!.trigger()
+		await wait()
+		expect(sent).toEqual([])
+
+		setBodyHeight(480)
+		const reported = next(port)
+		port.postMessage({ ...CONTEXT, display: 'inline', expandable: true })
+		expect(await reported).toEqual({ type: 'height', height: 480 })
 		plugin.disconnect()
 	})
 

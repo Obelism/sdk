@@ -6,6 +6,9 @@ export const PROTOCOL = 1
 
 export type PluginLocation = 'field' | 'page'
 
+// A field's room: in the form's column, or over the entry page.
+export type PluginDisplay = 'inline' | 'expanded'
+
 export type PluginPermission = 'entry:read' | 'user' | 'token' | 'navigate'
 
 // `not_granted`: the Organization hasn't granted the permission it needs.
@@ -28,6 +31,18 @@ export type PluginContext = {
 	value?: unknown
 	locale?: string | undefined
 	locales?: { code: string; name: string }[] | undefined
+	// For a field: `expanded` while it has the entry page. Content always
+	// sends it for a field; older Content leaves it out.
+	display?: PluginDisplay | undefined
+	// Whether expand() works here: the installed manifest says
+	// `expandable: true` and the field has the entry page. False without that
+	// consent and in the canvas panel and the site form; absent on older
+	// Content.
+	expandable?: boolean | undefined
+	// The CSS pixels a plugin can use: the viewport below Content's entry bar
+	// inline, the frame's own height expanded. Use it in place of `100vh`,
+	// which in a frame is the frame's height and so grows with it.
+	viewportHeight?: number | undefined
 	readOnly: boolean
 	// What the person may do here: `create` is whether their role may create
 	// entries (a field can be read-only for other reasons), and `publish`
@@ -67,6 +82,7 @@ export type HostMessage =
 	| { type: 'token'; id: string; token: string; expiresAt: string }
 	| { type: 'entryCreated'; id: string; entryId: string | null }
 	| { type: 'entryOpened'; id: string }
+	| { type: 'displayChanged'; id: string; display: PluginDisplay }
 	| {
 			type: 'error'
 			id?: string | undefined
@@ -90,6 +106,7 @@ export type PluginMessage =
 	| { type: 'setValue'; value: unknown }
 	| { type: 'height'; height: number }
 	| { type: 'openLink'; url: string }
+	| { type: 'display'; id: string; display: PluginDisplay }
 	| { type: 'toast'; message: string; tone?: ToastTone | undefined }
 	| { type: 'token'; id: string }
 	| ({ type: 'openEntry'; id?: string | undefined } & OpenEntryRequest)
