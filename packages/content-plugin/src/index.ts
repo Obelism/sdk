@@ -61,7 +61,7 @@ export type Plugin = {
 	// `parent` (its entry id or path): the person creates the entry, with
 	// their own role, not the plugin. On a page, with the `navigate`
 	// permission. Resolves with the new entry's id, or null when cancelled;
-	// rejects when Content refuses.
+	// rejects with `Refused` when Content refuses.
 	newEntry: (options: {
 		contentType: string
 		parent?: string | undefined
