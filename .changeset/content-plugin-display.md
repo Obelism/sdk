@@ -1,0 +1,5 @@
+---
+'@obelism/content-plugin': minor
+---
+
+A field plugin can take more room. `plugin.expand()` and `plugin.collapse()` ask Content to give the field the entry page (or hand it back), resolving once Content has applied it and rejecting with a `PluginError`, code `not_available`, where expanding isn't offered: the canvas panel, the site form, and Content from before this. A field location in the manifest takes `expandable` (Content's own Expand button) and `width: 'full'` (the whole content area, the entry page's aside moving below the form), both in `MANIFEST_SCHEMA`. `PluginContext` gains `display` (`'inline' | 'expanded'`), `expandable` and `viewportHeight`, and is re-sent when any of them changes. While expanded, the SDK collapses on Escape in the frame. `autoHeight` now measures the page's content rather than the document, so the frame shrinks as well as grows, pauses while expanded and reports again on collapsing; a frame's height maxes at 20000 px. Fullscreen works from the entry page.

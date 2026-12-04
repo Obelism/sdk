@@ -7,6 +7,7 @@ import { PROTOCOL } from './protocol'
 import type {
 	HostMessage,
 	PluginContext,
+	PluginDisplay,
 	PluginEntry,
 	PluginErrorCode,
 	PluginPermission,
@@ -15,9 +16,13 @@ import type {
 
 export {
 	PROTOCOL,
+	type ManifestFieldLocation,
 	type PluginContext,
+	type PluginDisplay,
 	type PluginEntry,
 	type PluginErrorCode,
+	type PluginFieldType,
+	type PluginFieldWidth,
 	type PluginLocation,
 	type PluginPermission,
 	type ToastTone,
@@ -40,11 +45,22 @@ export type Plugin = {
 	// A field's new value: an unsaved change the editor reviews and saves.
 	// JSON, up to 1 MB. Ignored while read-only.
 	setValue: (value: unknown) => void
-	// The frame's height in pixels (0–4000). connect() keeps it in step
-	// with the page's own unless `autoHeight: false`.
+	// The frame's height in pixels (0–20000). connect() keeps it in step
+	// with the page's own unless `autoHeight: false`, and leaves it to
+	// Content while expanded.
 	setHeight: (height: number) => void
 	openLink: (url: string) => void
 	toast: (message: string, tone?: ToastTone) => void
+	// Gives the field the entry page (a manifest's `expandable` only adds
+	// Content's own Expand button; any field plugin may ask). Resolves once
+	// Content applied it, when `context.display` is `expanded`; rejects with
+	// a PluginError, code `not_available`, without asking where expanding
+	// isn't offered: the canvas panel, the site form, and Content from
+	// before this (`context.expandable` false or missing).
+	expand: () => Promise<void>
+	// Back to the form's column. Resolves once Content applied it, with the
+	// same `not_available` refusal as `expand()`.
+	collapse: () => Promise<void>
 	// A five-minute token for the plugin's backend, with the `token`
 	// permission (verify it with @obelism/content-plugin/server). Rejects
 	// with a PluginError, code `not_granted`, without asking Content when
@@ -75,7 +91,7 @@ export type Plugin = {
 	onValue: (listener: (value: unknown) => void) => () => void
 	// The entry changed, with `entry:read`.
 	onEntry: (listener: (entry: PluginEntry) => void) => () => void
-	// The context changed (the language, read-only).
+	// The context changed (the language, display, read-only).
 	onContext: (listener: (context: PluginContext) => void) => () => void
 	disconnect: () => void
 }
@@ -91,6 +107,9 @@ export type ConnectOptions = {
 }
 
 export const CONTENT_ORIGIN = 'https://content.obelism.studio'
+
+// Content's ceiling for a field's frame, in pixels.
+const MAX_HEIGHT = 20_000
 
 const listeners = <T>() => {
 	const set = new Set<(value: T) => void>()
@@ -139,7 +158,7 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 		const contextChanged = listeners<PluginContext>()
 		type Reply = Extract<
 			HostMessage,
-			{ type: 'token' | 'entryCreated' | 'entryOpened' }
+			{ type: 'token' | 'entryCreated' | 'entryOpened' | 'displayChanged' }
 		>
 		const pending = new Map<
 			string,
@@ -151,6 +170,8 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 		>()
 		let context: PluginContext | null = null
 		let observer: ResizeObserver | undefined
+		let lastHeight: number | null = null
+		let watchingEscape = false
 		const send = (message: unknown) => port.postMessage(message)
 		const request = <T extends Reply['type']>(
 			message: { type: string } & Record<string, unknown>,
@@ -174,6 +195,16 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 						),
 					)
 				: null
+		// Rejects without asking where expanding isn't offered, and on Content
+		// from before this, which doesn't answer the message.
+		const requestDisplay = (display: PluginDisplay) =>
+			context?.expandable === true
+				? request({ type: 'display', display }, 'displayChanged').then(
+						() => undefined,
+					)
+				: Promise.reject(
+						new PluginError("Expanding isn't available here", 'not_available'),
+					)
 
 		const plugin: Plugin = {
 			get context() {
@@ -184,6 +215,8 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 			openLink: (url) => send({ type: 'openLink', url }),
 			toast: (message, tone = 'neutral') =>
 				send({ type: 'toast', message, tone }),
+			expand: () => requestDisplay('expanded'),
+			collapse: () => requestDisplay('inline'),
 			token: () =>
 				notGranted('token') ??
 				request({ type: 'token' }, 'token').then(({ token, expiresAt }) => ({
@@ -221,8 +254,49 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 			onContext: contextChanged.add,
 			disconnect: () => {
 				observer?.disconnect()
+				target.removeEventListener('keydown', collapseOnEscape)
 				port.close()
 			},
+		}
+
+		// The content's own height plus the body's margins: the frame takes
+		// it, so the form scrolls and the plugin doesn't. Document's
+		// scrollHeight can't go below the frame itself, so it never shrinks.
+		const measureHeight = () => {
+			const root = target.document.body ?? target.document.documentElement
+			const styles = target.getComputedStyle(root)
+			const margins =
+				(Number.parseFloat(styles.marginTop) || 0) +
+				(Number.parseFloat(styles.marginBottom) || 0)
+			return Math.ceil(root.getBoundingClientRect().height + margins)
+		}
+		const reportHeight = (force: boolean) => {
+			// Expanded, Content sizes the frame to the viewport.
+			if (context?.display === 'expanded') return
+			const height = Math.min(measureHeight(), MAX_HEIGHT)
+			if (!force && height === lastHeight) return
+			lastHeight = height
+			plugin.setHeight(height)
+		}
+		const collapseOnEscape = (event: KeyboardEvent) => {
+			if (event.key !== 'Escape' || event.defaultPrevented || event.repeat)
+				return
+			plugin.collapse().catch(() => undefined)
+		}
+		const applyDisplay = (
+			display: PluginDisplay,
+			previous: PluginDisplay | undefined,
+		) => {
+			if (!context) return
+			context = { ...context, display }
+			const expanded = display === 'expanded'
+			if (expanded !== watchingEscape) {
+				watchingEscape = expanded
+				if (expanded) target.addEventListener('keydown', collapseOnEscape)
+				else target.removeEventListener('keydown', collapseOnEscape)
+			}
+			// Back inline, the height Content ignored while expanded.
+			if (previous === 'expanded' && !expanded) reportHeight(true)
 		}
 
 		port.onmessage = ({ data }: MessageEvent<HostMessage>) => {
@@ -230,7 +304,9 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 				case 'context': {
 					const { type: _, protocol: __, ...next } = data
 					const first = context === null
+					const previous = context?.display
 					context = next
+					if (next.display) applyDisplay(next.display, previous)
 					if (first) resolve(plugin)
 					else contextChanged.emit(next)
 					return
@@ -243,6 +319,14 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 					if (context) context = { ...context, entry: data.entry }
 					entry.emit(data.entry)
 					return
+				case 'displayChanged': {
+					const waiting = pending.get(data.id)
+					if (waiting?.reply !== data.type) return
+					pending.delete(data.id)
+					applyDisplay(data.display, context?.display)
+					waiting.resolve(data)
+					return
+				}
 				case 'token':
 				case 'entryCreated':
 				case 'entryOpened': {
@@ -264,11 +348,9 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 		port.start()
 
 		if (autoHeight && typeof ResizeObserver !== 'undefined') {
-			const body = target.document.documentElement
-			observer = new ResizeObserver(() =>
-				plugin.setHeight(Math.ceil(body.scrollHeight)),
-			)
-			observer.observe(body)
+			const root = target.document.body ?? target.document.documentElement
+			observer = new ResizeObserver(() => reportHeight(false))
+			observer.observe(root)
 		}
 		send({ type: 'ready' })
 	})
@@ -313,6 +395,11 @@ export const MANIFEST_SCHEMA = {
 									],
 								},
 							},
+							// Content draws its own Expand button on the field.
+							expandable: { type: 'boolean' },
+							// The whole content area, the entry page's aside
+							// moving below the form.
+							width: { enum: ['form', 'full'] },
 						},
 					},
 					{

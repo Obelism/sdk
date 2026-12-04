@@ -181,3 +181,50 @@ const content = createContentClient({
 ```
 
 The client's options (`locale`, `depth`, `richText`, `url`, `timeout`, `init`, `fetch`, …) go in the second argument; `token`, `space`, `environment` and `drafts` are the token's to decide.
+
+## More room: expanding, full width and fullscreen
+
+A field sits in the form's column, its frame sized to its content. A plugin that needs more room asks for it in its manifest:
+
+```json
+{
+	"locations": [
+		{
+			"type": "field",
+			"fieldTypes": ["json"],
+			"expandable": true,
+			"width": "full"
+		}
+	]
+}
+```
+
+`expandable` has Content draw its own Expand button on the field. `width: "full"` spans the whole content area: the entry page's aside moves below the form. Like any manifest change, both apply once an admin accepts the plugin's update.
+
+Any field plugin may call `plugin.expand()` itself, `expandable` or not, and `plugin.collapse()` goes back. Both resolve once Content has applied it, and reject with a `PluginError`, code `not_available`, where expanding isn't offered: in the canvas panel, in the site form, and on Content from before this. There `context.expandable` is false or missing, and the SDK doesn't ask.
+
+`context.display` is `'inline'` or `'expanded'`, and `context.expandable` says whether expanding works here, so a plugin can show a compact summary inline and its full editor when expanded:
+
+```ts
+import { connect } from '@obelism/content-plugin'
+
+const plugin = await connect()
+const summary = document.getElementById('summary')!
+const editor = document.getElementById('editor')!
+const render = () => {
+	const { display, viewportHeight } = plugin.context
+	summary.hidden = display === 'expanded'
+	editor.hidden = display !== 'expanded'
+	editor.style.height = `${viewportHeight ?? 480}px`
+}
+plugin.onContext(render)
+render()
+```
+
+`plugin.onContext` fires on every change (React's `usePlugin` keeps `context` current for you), as Content sends the whole context again. `context.viewportHeight` is the CSS pixels a plugin can use: the viewport below Content's entry bar inline, the frame's own height expanded. Use it rather than `100vh`, which inside a frame is the frame's own height and so grows with the height `autoHeight` sets.
+
+While `context.display` is `'expanded'`, the SDK listens for Escape in the frame and collapses on it, unless the event was already handled, so add no Escape handling of your own. Content's Back button and its own Escape do the same.
+
+A frame's height maxes at 20000 px, `setHeight` and `autoHeight` alike. With `autoHeight` (on by default), the SDK measures the page's content, so the frame shrinks again when a field gets shorter, and pauses while expanded, where Content sizes the frame to the available viewport; on collapsing it reports the content's height again. The form scrolls, not the plugin.
+
+Fullscreen is the plugin's own: call `element.requestFullscreen()` from a click, on the entry page. The frame allows it there, not in the site form, where the form is nested in the site's own page.
