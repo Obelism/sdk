@@ -133,3 +133,23 @@ newButton.onclick = async () => {
 	if (id) plugin.openEntry(id)
 }
 ```
+
+## Reading entries
+
+`createContentClient` from `@obelism/content-plugin/content` gives a page's frame the delivery client for its own Space environment, drafts included, as the person while they may read there. It needs `"permissions": ["token"]`, since the token is what reads. The rest of `ContentClient` works as it does on a site; the client takes a fresh context token for each request, so a token's five minutes never end under it. It works from the plugin's frame (Content lets a plugin token read from the plugin's registered origins) and from its backend.
+
+```ts
+import { connect } from '@obelism/content-plugin'
+import { createContentClient } from '@obelism/content-plugin/content'
+
+const plugin = await connect()
+const content = createContentClient(plugin)
+
+for await (const stockist of content.getAllEntries({
+	contentType: 'stockist',
+})) {
+	// …
+}
+```
+
+The client's options (`locale`, `depth`, `richText`, `url`, `timeout`, `init`, `fetch`, …) go in the second argument; `token` is the plugin's.
