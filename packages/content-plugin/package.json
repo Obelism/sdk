@@ -59,6 +59,16 @@
 				"types": "./dist/protocol.d.ts",
 				"default": "./dist/protocol.js"
 			}
+		},
+		"./content": {
+			"import": {
+				"types": "./dist/content.d.mts",
+				"default": "./dist/content.mjs"
+			},
+			"require": {
+				"types": "./dist/content.d.ts",
+				"default": "./dist/content.js"
+			}
 		}
 	},
 	"scripts": {
@@ -81,7 +91,8 @@
 		}
 	},
 	"dependencies": {
-		"@noble/post-quantum": "^0.7.1"
+		"@noble/post-quantum": "^0.7.1",
+		"@obelism/content": "^0.33.0"
 	},
 	"devDependencies": {
 		"@obelism/sdk-typescript-config": "^0.0.0",
