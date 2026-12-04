@@ -8,6 +8,8 @@ import type {
 	HostMessage,
 	PluginContext,
 	PluginEntry,
+	PluginErrorCode,
+	PluginPermission,
 	ToastTone,
 } from './protocol'
 
@@ -15,9 +17,23 @@ export {
 	PROTOCOL,
 	type PluginContext,
 	type PluginEntry,
+	type PluginErrorCode,
 	type PluginLocation,
+	type PluginPermission,
 	type ToastTone,
 } from './protocol'
+
+// What a request to Content rejects with: the host's message, and its `code`
+// when Content sends one.
+export class PluginError extends Error {
+	code?: PluginErrorCode | undefined
+
+	constructor(message: string, code?: PluginErrorCode) {
+		super(message)
+		this.name = 'PluginError'
+		this.code = code
+	}
+}
 
 export type Plugin = {
 	readonly context: PluginContext
@@ -30,20 +46,26 @@ export type Plugin = {
 	openLink: (url: string) => void
 	toast: (message: string, tone?: ToastTone) => void
 	// A five-minute token for the plugin's backend, with the `token`
-	// permission (verify it with @obelism/content-plugin/server).
+	// permission (verify it with @obelism/content-plugin/server). Rejects
+	// with a PluginError, code `not_granted`, without asking Content when
+	// `context.permissions` lacks `token`.
 	token: () => Promise<{ token: string; expiresAt: string }>
 	// Opens an entry's form in Content, in `locale`, at the field with apiId
 	// `field`. On a page, with the `navigate` permission; an entry outside the
-	// plugin's environment gets a toast instead.
+	// plugin's environment gets a toast instead. Resolves once Content opens
+	// it; rejects with a PluginError when it doesn't (`not_granted` without
+	// asking when `context.permissions` lacks `navigate`).
 	openEntry: (
 		entryId: string,
 		options?: { locale?: string | undefined; field?: string | undefined },
-	) => void
+	) => Promise<void>
 	// Opens Content's New entry dialog for `contentType`, in the folder
 	// `parent` (its entry id or path): the person creates the entry, with
 	// their own role, not the plugin. On a page, with the `navigate`
 	// permission. Resolves with the new entry's id, or null when cancelled;
-	// rejects with `Refused` when Content refuses.
+	// rejects with a PluginError when Content refuses (message `Refused`),
+	// or `not_granted` without asking when `context.permissions` lacks
+	// `navigate`.
 	newEntry: (options: {
 		contentType: string
 		parent?: string | undefined
@@ -114,13 +136,16 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 		const value = listeners<unknown>()
 		const entry = listeners<PluginEntry>()
 		const contextChanged = listeners<PluginContext>()
-		type Reply = Extract<HostMessage, { type: 'token' | 'entryCreated' }>
+		type Reply = Extract<
+			HostMessage,
+			{ type: 'token' | 'entryCreated' | 'entryOpened' }
+		>
 		const pending = new Map<
 			string,
 			{
 				reply: Reply['type']
 				resolve: (message: Reply) => void
-				reject: (error: Error) => void
+				reject: (error: PluginError) => void
 			}
 		>()
 		let context: PluginContext | null = null
@@ -139,6 +164,15 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 				})
 				send({ ...message, id })
 			})
+		const notGranted = (permission: PluginPermission) =>
+			context?.permissions && !context.permissions.includes(permission)
+				? Promise.reject(
+						new PluginError(
+							`The Organization hasn't granted the ${permission} permission`,
+							'not_granted',
+						),
+					)
+				: null
 
 		const plugin: Plugin = {
 			get context() {
@@ -150,18 +184,24 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 			toast: (message, tone = 'neutral') =>
 				send({ type: 'toast', message, tone }),
 			token: () =>
+				notGranted('token') ??
 				request({ type: 'token' }, 'token').then(({ token, expiresAt }) => ({
 					token,
 					expiresAt,
 				})),
 			openEntry: (entryId, options = {}) =>
-				send({
-					type: 'openEntry',
-					entryId,
-					...(options.locale === undefined ? {} : { locale: options.locale }),
-					...(options.field === undefined ? {} : { field: options.field }),
-				}),
+				notGranted('navigate') ??
+				request(
+					{
+						type: 'openEntry',
+						entryId,
+						...(options.locale === undefined ? {} : { locale: options.locale }),
+						...(options.field === undefined ? {} : { field: options.field }),
+					},
+					'entryOpened',
+				).then(() => undefined),
 			newEntry: ({ contentType, parent }) =>
+				notGranted('navigate') ??
 				request(
 					{
 						type: 'newEntry',
@@ -198,7 +238,8 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 					entry.emit(data.entry)
 					return
 				case 'token':
-				case 'entryCreated': {
+				case 'entryCreated':
+				case 'entryOpened': {
 					const waiting = pending.get(data.id)
 					if (waiting?.reply !== data.type) return
 					pending.delete(data.id)
@@ -207,7 +248,9 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 				}
 				case 'error':
 					if (data.id) {
-						pending.get(data.id)?.reject(new Error(data.message))
+						pending
+							.get(data.id)
+							?.reject(new PluginError(data.message, data.code))
 						pending.delete(data.id)
 					}
 			}

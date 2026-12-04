@@ -1,11 +1,13 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
+import { MANIFEST_SCHEMA } from './index'
 import {
 	PROTOCOL,
 	type ContextMessage,
 	type HostMessage,
 	type PluginContext,
 	type PluginMessage,
+	type PluginPermission,
 } from './protocol'
 
 describe('protocol', () => {
@@ -18,6 +20,7 @@ describe('protocol', () => {
 			config: { region: 'nl' },
 			readOnly: false,
 			can: { create: true, publish: false },
+			permissions: ['token', 'navigate'],
 			space: { spaceId: 'space_1', name: 'Site' },
 			environment: 'production',
 			theme: 'light',
@@ -27,6 +30,22 @@ describe('protocol', () => {
 		expectTypeOf<
 			Omit<ContextMessage, 'type' | 'protocol'>
 		>().toEqualTypeOf<PluginContext>()
+	})
+
+	it('takes the replies Content sends', () => {
+		const messages = [
+			{ type: 'entryOpened', id: '1' },
+			{ type: 'error', id: '2', message: 'Refused', code: 'not_granted' },
+			{ type: 'error', message: 'Refused' },
+		] satisfies HostMessage[]
+
+		expect(messages).toHaveLength(3)
+	})
+
+	it('names the permissions the manifest schema allows', () => {
+		expectTypeOf<
+			(typeof MANIFEST_SCHEMA.properties.permissions.items.enum)[number]
+		>().toEqualTypeOf<PluginPermission>()
 	})
 
 	it('takes the messages Content reads', () => {
@@ -39,6 +58,7 @@ describe('protocol', () => {
 			{ type: 'token', id: '1' },
 			{
 				type: 'openEntry',
+				id: '3',
 				entryId: 'entry_1',
 				locale: 'nl',
 				field: 'coordinates',

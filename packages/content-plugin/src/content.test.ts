@@ -14,7 +14,7 @@ import {
 	createContentClient,
 	type ContentClientFromPluginOptions,
 } from './content'
-import type { Plugin } from './index'
+import { PluginError, type Plugin } from './index'
 
 const FIVE_MINUTES = 5 * 60 * 1000
 
@@ -120,6 +120,18 @@ describe('createContentClient', () => {
 		expect(token).toHaveBeenCalledTimes(2)
 		expect(fetchMock).toHaveBeenCalledTimes(2)
 		expect(request(fetchMock, 1).token).toBe('jwt_two')
+	})
+
+	it('passes on the plugin’s refusal of a token', async () => {
+		const fetchMock = respond()
+		const refusal = new PluginError('Not granted', 'not_granted')
+		const content = createContentClient(
+			{ token: async () => Promise.reject(refusal) },
+			{ fetch: fetchMock },
+		)
+
+		await expect(content.getEntries()).rejects.toBe(refusal)
+		expect(fetchMock).not.toHaveBeenCalled()
 	})
 
 	it('does not retry a second 401', async () => {

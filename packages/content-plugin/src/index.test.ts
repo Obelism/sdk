@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { connect, CONTENT_ORIGIN } from './index'
+import { connect, CONTENT_ORIGIN, PluginError } from './index'
 
 const init = (origin = CONTENT_ORIGIN) => {
 	const channel = new MessageChannel()
@@ -29,6 +29,7 @@ const CONTEXT = {
 	value: 'red',
 	readOnly: false,
 	can: { create: true, publish: false },
+	permissions: ['token', 'navigate'],
 	space: { spaceId: 's', name: 'Site' },
 	environment: 'develop',
 	theme: 'light',
@@ -70,16 +71,33 @@ describe('connect', () => {
 		const plugin = await connecting
 
 		let sent = next(port)
-		plugin.openEntry('e1')
-		expect(await sent).toEqual({ type: 'openEntry', entryId: 'e1' })
+		let opened = plugin.openEntry('e1')
+		const open = (await sent) as { id: string }
+		expect(open).toEqual({ type: 'openEntry', entryId: 'e1', id: open.id })
+		port.postMessage({ type: 'entryOpened', id: open.id })
+		await expect(opened).resolves.toBeUndefined()
 
 		sent = next(port)
-		plugin.openEntry('e1', { locale: 'nl', field: 'coordinates' })
-		expect(await sent).toEqual({
+		opened = plugin.openEntry('e1', { locale: 'nl', field: 'coordinates' })
+		const openAt = (await sent) as { id: string }
+		expect(openAt).toEqual({
 			type: 'openEntry',
 			entryId: 'e1',
 			locale: 'nl',
 			field: 'coordinates',
+			id: openAt.id,
+		})
+		port.postMessage({
+			type: 'error',
+			id: openAt.id,
+			message: 'Not in this environment',
+			code: 'refused',
+		})
+		const refused = await opened.catch((error: unknown) => error)
+		expect(refused).toBeInstanceOf(PluginError)
+		expect(refused).toMatchObject({
+			message: 'Not in this environment',
+			code: 'refused',
 		})
 
 		sent = next(port)
@@ -105,6 +123,54 @@ describe('connect', () => {
 		const { id } = (await sent) as { id: string }
 		port.postMessage({ type: 'error', id, message: 'Readers can’t create' })
 		await expect(created).rejects.toThrow('Readers can’t create')
+		plugin.disconnect()
+	})
+
+	it('refuses without asking what the Organization hasn’t granted', async () => {
+		const connecting = connect({ autoHeight: false })
+		const port = init()
+		await next(port)
+		port.postMessage({ ...CONTEXT, location: 'page', permissions: [] })
+		const plugin = await connecting
+
+		const sent: unknown[] = []
+		port.onmessage = ({ data }) => sent.push(data)
+		const refusals = await Promise.all(
+			[
+				plugin.openEntry('e1'),
+				plugin.newEntry({ contentType: 'stockist' }),
+				plugin.token(),
+			].map((request) => request.catch((error: unknown) => error)),
+		)
+		for (const refusal of refusals) {
+			expect(refusal).toBeInstanceOf(PluginError)
+			expect(refusal).toHaveProperty('code', 'not_granted')
+		}
+		await new Promise((resolve) => setTimeout(resolve, 10))
+		expect(sent).toEqual([])
+		plugin.disconnect()
+	})
+
+	it('asks Content when it doesn’t say what it granted', async () => {
+		const connecting = connect({ autoHeight: false })
+		const port = init()
+		await next(port)
+		const { permissions: _, ...older } = CONTEXT
+		port.postMessage({ ...older, location: 'page' })
+		const plugin = await connecting
+
+		let sent = next(port)
+		const opened = plugin.openEntry('e1')
+		const open = (await sent) as { id: string; type: string }
+		expect(open.type).toBe('openEntry')
+		port.postMessage({ type: 'error', id: open.id, message: 'Refused' })
+		const refused = await opened.catch((error: unknown) => error)
+		expect(refused).toBeInstanceOf(PluginError)
+		expect(refused).toMatchObject({ message: 'Refused', code: undefined })
+
+		sent = next(port)
+		void plugin.token().catch(() => undefined)
+		expect(await sent).toMatchObject({ type: 'token' })
 		plugin.disconnect()
 	})
 
