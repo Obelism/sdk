@@ -22,11 +22,13 @@ const next = (port: MessagePort) =>
 
 const CONTEXT = {
 	type: 'context',
+	protocol: 1,
 	location: 'field',
 	pluginId: 'brand-colour',
 	config: {},
 	value: 'red',
 	readOnly: false,
+	can: { create: true, publish: false },
 	space: { spaceId: 's', name: 'Site' },
 	environment: 'develop',
 	theme: 'light',

@@ -49,6 +49,16 @@
 				"types": "./dist/server.d.ts",
 				"default": "./dist/server.js"
 			}
+		},
+		"./protocol": {
+			"import": {
+				"types": "./dist/protocol.d.mts",
+				"default": "./dist/protocol.mjs"
+			},
+			"require": {
+				"types": "./dist/protocol.d.ts",
+				"default": "./dist/protocol.js"
+			}
 		}
 	},
 	"scripts": {
