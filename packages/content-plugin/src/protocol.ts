@@ -21,9 +21,10 @@ export type PluginContext = {
 	locale?: string | undefined
 	locales?: { code: string; name: string }[] | undefined
 	readOnly: boolean
-	// What the person may do here: `create` mirrors `!readOnly`, and
-	// `publish` adds whether this environment's review settings let them
-	// publish. Neither asks for a permission.
+	// What the person may do here: `create` is whether their role may create
+	// entries (a field can be read-only for other reasons), and `publish`
+	// whether they may publish here (in a reviewed environment, admins only).
+	// Neither asks for a permission.
 	can: { create: boolean; publish: boolean }
 	space: { spaceId: string; name: string }
 	environment: string

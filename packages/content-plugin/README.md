@@ -108,7 +108,7 @@ const report = await fetch('/api/report', {
 
 A page can send the person to an entry and open Content's New entry dialog, with `"permissions": ["navigate"]` in its manifest (and `token` to read the entries). Both work on a page only. Content checks the person's role, so a reader can't create, and shows a toast when it refuses; `newEntry` then rejects with `Refused`, whatever the reason (the toast tells the person which). The plugin creates nothing itself: `newEntry` resolves with the new entry's id, or `null` when the dialog is closed. `openEntry` ignores a `locale` the Space doesn't have and a `field` the entry's type doesn't have, and opens the form as usual.
 
-A page hides New from someone who may not create: `context.can.create` mirrors `!readOnly`, and `context.can.publish` says whether this environment's review settings let this person publish. Neither asks for a permission.
+A page hides New from someone who may not create: `context.can.create` is whether the person's role may create entries, and `context.can.publish` whether they may publish in this environment (in a reviewed one, admins only). Neither asks for a permission.
 
 ```ts
 import { connect } from '@obelism/content-plugin'
