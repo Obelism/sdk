@@ -3,39 +3,21 @@
 // `{ type: 'obelism:init', protocol: 1 }` with a MessagePort once, from its
 // own origin, and everything after goes over that port.
 
-export const PROTOCOL = 1
+import { PROTOCOL } from './protocol'
+import type {
+	HostMessage,
+	PluginContext,
+	PluginEntry,
+	ToastTone,
+} from './protocol'
 
-export type PluginLocation = 'field' | 'page'
-
-export type PluginContext = {
-	location: PluginLocation
-	pluginId: string
-	// The environment's settings for the plugin, from its manifest's config.
-	config: Record<string, string | number | boolean>
-	// For a field: the field, this field's own settings, and its value in
-	// `locale`.
-	field?: { apiId: string; name: string; type: string; localized: boolean }
-	fieldConfig?: Record<string, unknown>
-	value?: unknown
-	locale?: string
-	locales?: { code: string; name: string }[]
-	readOnly: boolean
-	space: { spaceId: string; name: string }
-	environment: string
-	theme: 'light' | 'dark'
-	// With the `entry:read` permission.
-	entry?: PluginEntry
-	// With the `user` permission.
-	user?: { id: string; name: string | null; role: string }
-}
-
-export type PluginEntry = {
-	entryId: string
-	contentType: string | null
-	draft: Record<string, unknown>
-}
-
-export type ToastTone = 'neutral' | 'positive' | 'negative'
+export {
+	PROTOCOL,
+	type PluginContext,
+	type PluginEntry,
+	type PluginLocation,
+	type ToastTone,
+} from './protocol'
 
 export type Plugin = {
 	readonly context: PluginContext
@@ -86,14 +68,6 @@ export type ConnectOptions = {
 }
 
 export const CONTENT_ORIGIN = 'https://content.obelism.studio'
-
-type HostMessage =
-	| ({ type: 'context' } & PluginContext)
-	| { type: 'value'; value: unknown }
-	| { type: 'entry'; entry: PluginEntry }
-	| { type: 'token'; id: string; token: string; expiresAt: string }
-	| { type: 'entryCreated'; id: string; entryId: string | null }
-	| { type: 'error'; id?: string; message: string }
 
 const listeners = <T>() => {
 	const set = new Set<(value: T) => void>()
@@ -208,7 +182,7 @@ const open = (port: MessagePort, target: Window, autoHeight: boolean) =>
 		port.onmessage = ({ data }: MessageEvent<HostMessage>) => {
 			switch (data?.type) {
 				case 'context': {
-					const { type: _, ...next } = data
+					const { type: _, protocol: __, ...next } = data
 					const first = context === null
 					context = next
 					if (first) resolve(plugin)

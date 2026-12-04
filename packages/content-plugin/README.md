@@ -23,6 +23,8 @@ const claims = await verifyContextToken(token, { pluginId: 'brand-colour' })
 
 Content signs these tokens ML-DSA-65 (post-quantum), and `verifyContextToken` verifies them on any runtime. Content has signed ML-DSA-65 only since its 2026-12-03 rotation, so a plugin on 0.3 or later is needed to verify the tokens it issues now; 0.4 no longer accepts ES256 tokens. `claims.secondFactor` is `'totp' | 'recovery_code' | 'passkey' | 'delegated'` when present, and every failure throws a `ContextTokenError`.
 
+A host, or a test that speaks the protocol itself, gets its message types from `@obelism/content-plugin/protocol`: `HostMessage` (what Content sends), `PluginMessage` (what it reads) and `PROTOCOL`, the version `connect()` accepts.
+
 ## Your page's headers
 
 Content frames your page, so allow it, and, for editing on your own site, your site too (browsers check every frame up to the top):
@@ -105,6 +107,8 @@ const report = await fetch('/api/report', {
 ## Opening entries
 
 A page can send the person to an entry and open Content's New entry dialog, with `"permissions": ["navigate"]` in its manifest (and `token` to read the entries). Both work on a page only. Content checks the person's role, so a reader can't create, and shows a toast when it refuses; `newEntry` then rejects with `Refused`, whatever the reason (the toast tells the person which). The plugin creates nothing itself: `newEntry` resolves with the new entry's id, or `null` when the dialog is closed. `openEntry` ignores a `locale` the Space doesn't have and a `field` the entry's type doesn't have, and opens the form as usual.
+
+A page hides New from someone who may not create: `context.can.create` mirrors `!readOnly`, and `context.can.publish` says whether this environment's review settings let this person publish. Neither asks for a permission.
 
 ```ts
 import { connect } from '@obelism/content-plugin'
