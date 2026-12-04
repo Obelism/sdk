@@ -1,5 +1,13 @@
 # @obelism/content-plugin
 
+## 0.5.0
+
+### Minor Changes
+
+- de43644: `@obelism/content-plugin/content` exports `createContentClient`: a `ContentClient` for a page plugin's own Space environment, drafts included, reading as the person while they may read there. It needs the `token` permission and asks Content for a fresh context token shortly before the five-minute one expires, one request shared between concurrent reads; a 401 (a token that expired on the way) drops the cache and retries once. Its source is anything with the plugin's `token()`, so a connected frame passes the plugin and a backend passes the token the frame sent it. It is a subpath, so a plugin that only edits a field doesn't load `@obelism/content`.
+- 2f81642: Plugins on a page can open an entry and Content's New entry dialog (`openEntry`, `newEntry`, the `navigate` permission).
+- e01f306: `@obelism/content-plugin/protocol` exports the plugin protocol's message types (`HostMessage`, `PluginMessage`, `ContextMessage`, `OpenEntryRequest`, `NewEntryRequest`) and `PROTOCOL`, so a host or a test speaks it without writing them twice. `PluginContext` gains `can`: `create` is whether the person's role may create entries, and `publish` whether they may publish in this environment (in a reviewed one, admins only), so a page hides New from a reader.
+
 ## 0.4.0
 
 ### Minor Changes
