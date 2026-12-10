@@ -98,24 +98,24 @@
 	},
 	"devDependencies": {
 		"@obelism/sdk-typescript-config": "^0.0.0",
-		"@rollup/plugin-node-resolve": "^16.0.3",
-		"@types/node": "^26.6.8",
+		"@rollup/plugin-node-resolve": "^16.1.0",
+		"@types/node": "^26.6.12",
 		"@typescript/typescript6": "^6.0.2",
-		"@vercel/oidc": "4.0.9",
-		"bunchee": "^7.1.0",
-		"jsdom": "^31.0.1",
+		"@vercel/oidc": "5.1.0",
+		"bunchee": "^7.1.1",
+		"jsdom": "^31.1.0",
 		"npm-run-all2": "^9.1.0",
-		"oxlint": "^1.95.0",
-		"rollup": "^4.68.8",
+		"oxlint": "^1.97.0",
+		"rollup": "^4.70.2",
 		"rollup-plugin-swc3": "^0.12.3",
 		"typescript": "^7.0.2",
-		"vitest": "^5.1.1"
+		"vitest": "^5.1.2"
 	},
 	"engines": {
 		"node": ">=20"
 	},
 	"peerDependencies": {
-		"@vercel/oidc": "^4.0.0"
+		"@vercel/oidc": "^4.0.0 || ^5.0.0"
 	},
 	"peerDependenciesMeta": {
 		"@vercel/oidc": {
