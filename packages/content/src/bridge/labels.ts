@@ -33,6 +33,9 @@ export type SharedLabels = {
 	pagesSearch: string
 	pagesLoading: string
 	pagesEmpty: string
+	pagesFolder: string
+	pagesFolderMore: string
+	pagesFolderBack: string
 	pageCurrent: string
 	pageDraft: string
 	pageChanged: string
@@ -79,6 +82,9 @@ export const SHARED_LABELS: SharedLabels = {
 	pagesSearch: 'Find a page',
 	pagesLoading: 'Loading pages…',
 	pagesEmpty: 'No pages match',
+	pagesFolder: '{name}, {count} pages',
+	pagesFolderMore: '{count} more',
+	pagesFolderBack: 'All pages',
 	pageCurrent: 'This page',
 	pageDraft: 'Draft',
 	pageChanged: 'Changed',

@@ -180,6 +180,7 @@ button:disabled { cursor: not-allowed; }
 .option-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .option-path { font-size: 12px; color: rgb(var(--muted)); }
 .option .icon { color: rgb(var(--accent)); }
+.option.folder .icon:not(.current), .option.back .icon { color: rgb(var(--muted)); }
 .badge {
 	flex: none; font-size: 12px; padding: 0 8px; border-radius: 999px;
 	background: rgb(var(--paper)); color: rgb(var(--soft));
