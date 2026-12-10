@@ -1,5 +1,5 @@
 import type { ContentBridge, SitePage } from './contract'
-import { element, icon } from './dom'
+import { element, fill, icon } from './dom'
 import type { SharedLabels } from './labels'
 
 // The space's pages as a combobox: a search above a list, to go to one
@@ -17,7 +17,8 @@ export type PagesPicker = {
 	// Fetched once; again after a failure, or after `forget`.
 	fetch(): Promise<void>
 	forget(): void
-	// Ready to pick: no search, the current page active.
+	// Ready to pick: no search, no folder open, the current page or the
+	// folder holding it active.
 	reset(): void
 	render(): void
 }
@@ -31,7 +32,7 @@ export const createPagesPicker = (
 		onClose,
 	}: {
 		onLoad: () => void
-		// Escape, or the current page picked.
+		// Escape outside a folder, or the current page picked.
 		onClose: () => void
 	},
 ): PagesPicker => {
@@ -62,10 +63,22 @@ export const createPagesPicker = (
 	let load: Promise<void> | null = null
 	let error: string | null = null
 	let active = 0
+	let openSegment: string | null = null
+	// `reset` before the pages arrive: the current row is found once they do.
+	let activateCurrentOnLoad = false
 
-	const matching = () => {
+	type Row =
+		| { kind: 'page'; page: SitePage }
+		| { kind: 'folder'; segment: string; pages: SitePage[] }
+		| { kind: 'back'; segment: string }
+
+	const segmentOf = (page: SitePage) => page.path.split('/')[0] || null
+
+	const isCurrent = (page: SitePage) => page.entryId === bridge.entryId
+
+	const matchingSearch = (list: SitePage[]) => {
 		const query = search.value.trim().toLowerCase()
-		return (pages ?? []).filter(
+		return list.filter(
 			(page) =>
 				!query ||
 				page.name.toLowerCase().includes(query) ||
@@ -74,55 +87,140 @@ export const createPagesPicker = (
 		)
 	}
 
-	const choose = (page: SitePage) => {
-		if (page.entryId === bridge.entryId) return onClose()
-		// Asks first when changes aren't saved; stays here if told no.
-		bridge.openPage(page)
+	const pageRows = (list: SitePage[]) =>
+		list.map((page): Row => ({ kind: 'page', page }))
+
+	const rows = (): Row[] => {
+		const all = pages ?? []
+		if (openSegment !== null) {
+			const segment = openSegment
+			return [
+				{ kind: 'back', segment },
+				...pageRows(
+					matchingSearch(all.filter((page) => segmentOf(page) === segment)),
+				),
+			]
+		}
+		if (search.value.trim()) return pageRows(matchingSearch(all))
+		const folders = new Map<string, SitePage[]>()
+		for (const page of all) {
+			const segment = segmentOf(page)
+			if (segment !== null)
+				folders.set(segment, [...(folders.get(segment) ?? []), page])
+		}
+		const result: Row[] = []
+		for (const page of all) {
+			const segment = segmentOf(page)
+			const folder = segment === null ? undefined : folders.get(segment)
+			if (segment === null || !folder || folder.length < 2) {
+				result.push({ kind: 'page', page })
+			} else if (folder[0] === page) {
+				result.push({ kind: 'folder', segment, pages: folder })
+			}
+		}
+		return result
 	}
 
+	const rowIndex = (test: (row: Row) => boolean) =>
+		Math.max(0, rows().findIndex(test))
+
+	const firstPageRow = () => rowIndex((row) => row.kind === 'page')
+
+	const currentRow = () =>
+		rowIndex((row) =>
+			row.kind === 'page'
+				? isCurrent(row.page)
+				: row.kind === 'folder' && row.pages.some(isCurrent),
+		)
+
+	const showFolder = (segment: string | null) => {
+		const left = openSegment
+		openSegment = segment
+		search.value = ''
+		active =
+			segment === null
+				? rowIndex((row) => row.kind === 'folder' && row.segment === left)
+				: firstPageRow()
+		render()
+		search.focus()
+	}
+
+	const choose = (row: Row) => {
+		if (row.kind === 'folder') return showFolder(row.segment)
+		if (row.kind === 'back') return showFolder(null)
+		if (isCurrent(row.page)) return onClose()
+		// Asks first when changes aren't saved; stays here if told no.
+		bridge.openPage(row.page)
+	}
+
+	const currentCheck = () => {
+		const check = icon(doc, 'check')
+		check.classList.add('current')
+		check.removeAttribute('aria-hidden')
+		check.setAttribute('role', 'img')
+		check.setAttribute('aria-label', labels.pageCurrent)
+		return check
+	}
+
+	const rowText = (title: string, path: string) =>
+		element(
+			doc,
+			'span',
+			{ className: 'option-text' },
+			element(doc, 'span', { textContent: title }),
+			element(doc, 'span', { className: 'option-path', textContent: path }),
+		)
+
 	const render = () => {
-		const options = matching()
+		const options = rows()
 		active = Math.max(0, Math.min(active, options.length - 1))
 		list.textContent = ''
-		options.forEach((page, index) => {
-			const option = element(
-				doc,
-				'li',
-				{
-					className: `option${index === active ? ' active' : ''}`,
-					id: `obelism-page-${index}`,
-				},
-				element(
-					doc,
-					'span',
-					{ className: 'option-text' },
-					element(doc, 'span', { textContent: page.name }),
-					element(doc, 'span', {
-						className: 'option-path',
-						textContent: page.url,
-					}),
-				),
-			)
+		options.forEach((row, index) => {
+			const option = element(doc, 'li', {
+				className: `option${row.kind === 'page' ? '' : ` ${row.kind}`}${index === active ? ' active' : ''}`,
+				id: `obelism-page-${index}`,
+			})
 			option.setAttribute('role', 'option')
 			option.setAttribute('aria-selected', String(index === active))
-			if (page.status !== 'published') {
+			if (row.kind === 'back') {
+				option.appendChild(icon(doc, 'chevronLeft'))
+				option.appendChild(rowText(labels.pagesFolderBack, `/${row.segment}`))
+			} else if (row.kind === 'folder') {
+				const names = row.pages.slice(0, 2).map(({ name }) => name)
+				if (row.pages.length > 2) {
+					names.push(
+						fill(labels.pagesFolderMore, { count: row.pages.length - 2 }),
+					)
+				}
+				option.appendChild(rowText(`/${row.segment}`, names.join(', ')))
 				option.appendChild(
 					element(doc, 'span', {
 						className: 'badge',
-						textContent:
-							page.status === 'draft' ? labels.pageDraft : labels.pageChanged,
+						textContent: String(row.pages.length),
 					}),
 				)
+				if (row.pages.some(isCurrent)) {
+					option.appendChild(currentCheck())
+				}
+				option.appendChild(icon(doc, 'chevronRight'))
+			} else {
+				const { page } = row
+				option.appendChild(rowText(page.name, page.url))
+				if (page.status !== 'published') {
+					option.appendChild(
+						element(doc, 'span', {
+							className: 'badge',
+							textContent:
+								page.status === 'draft' ? labels.pageDraft : labels.pageChanged,
+						}),
+					)
+				}
+				if (isCurrent(page)) {
+					option.setAttribute('aria-current', 'page')
+					option.appendChild(currentCheck())
+				}
 			}
-			if (page.entryId === bridge.entryId) {
-				option.setAttribute('aria-current', 'page')
-				const check = icon(doc, 'check')
-				check.removeAttribute('aria-hidden')
-				check.setAttribute('role', 'img')
-				check.setAttribute('aria-label', labels.pageCurrent)
-				option.appendChild(check)
-			}
-			option.addEventListener('click', () => choose(page))
+			option.addEventListener('click', () => choose(row))
 			list.appendChild(option)
 		})
 		const activeOption = list.children[active]
@@ -132,8 +230,9 @@ export const createPagesPicker = (
 		} else {
 			search.removeAttribute('aria-activedescendant')
 		}
+		const pageCount = options.filter((row) => row.kind !== 'back').length
 		const text = error ?? (pages ? '' : labels.pagesLoading)
-		note.textContent = text || (options.length === 0 ? labels.pagesEmpty : '')
+		note.textContent = text || (pageCount === 0 ? labels.pagesEmpty : '')
 		note.hidden = !note.textContent
 		note.className = `empty${error ? ' error' : ''}`
 	}
@@ -143,6 +242,8 @@ export const createPagesPicker = (
 			(list) => {
 				pages = list
 				error = null
+				if (activateCurrentOnLoad) active = currentRow()
+				activateCurrentOnLoad = false
 				render()
 				onLoad()
 			},
@@ -157,11 +258,12 @@ export const createPagesPicker = (
 	}
 
 	search.addEventListener('input', () => {
-		active = 0
+		active = firstPageRow()
 		render()
 	})
 	search.addEventListener('keydown', (event) => {
 		const count = list.children.length
+		const searchEmpty = search.value === ''
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault()
 			if (count === 0) return
@@ -169,11 +271,29 @@ export const createPagesPicker = (
 			render()
 		} else if (event.key === 'Enter' && !event.isComposing) {
 			event.preventDefault()
-			const page = matching()[active]
-			if (page) choose(page)
+			const row = rows()[active]
+			if (row) choose(row)
 		} else if (event.key === 'Escape') {
 			event.preventDefault()
-			onClose()
+			if (openSegment === null) onClose()
+			else if (searchEmpty) showFolder(null)
+			else {
+				search.value = ''
+				active = firstPageRow()
+				render()
+			}
+		} else if (
+			openSegment !== null &&
+			searchEmpty &&
+			(event.key === 'Backspace' || event.key === 'ArrowLeft')
+		) {
+			event.preventDefault()
+			showFolder(null)
+		} else if (event.key === 'ArrowRight' && searchEmpty) {
+			const row = rows()[active]
+			if (row?.kind !== 'folder') return
+			event.preventDefault()
+			showFolder(row.segment)
 		}
 	})
 
@@ -188,19 +308,18 @@ export const createPagesPicker = (
 		get error() {
 			return error
 		},
-		current: () =>
-			pages?.find(({ entryId }) => entryId === bridge.entryId) ?? null,
+		current: () => pages?.find(isCurrent) ?? null,
 		fetch,
 		forget() {
 			pages = null
 			load = null
+			openSegment = null
 		},
 		reset() {
 			search.value = ''
-			active = Math.max(
-				0,
-				(pages ?? []).findIndex(({ entryId }) => entryId === bridge.entryId),
-			)
+			openSegment = null
+			active = currentRow()
+			activateCurrentOnLoad = pages === null
 			void fetch()
 			render()
 		},

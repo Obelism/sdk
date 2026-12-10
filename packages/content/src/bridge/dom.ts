@@ -67,6 +67,8 @@ export const ICONS = {
 	chevrons: '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
 	search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
 	check: '<path d="M20 6 9 17l-5-5"/>',
+	chevronRight: '<path d="m9 18 6-6-6-6"/>',
+	chevronLeft: '<path d="m15 18-6-6 6-6"/>',
 	mark: `<g fill="currentColor" stroke="none">${MARKS.obelism}</g>`,
 	send: '<path d="M3.714 3.048a.498.498 0 0 0-.683.627l2.843 7.627a2 2 0 0 1 0 1.396l-2.842 7.627a.498.498 0 0 0 .682.627l18-8.5a.5.5 0 0 0 0-.904z"/><path d="M6 12h16"/>',
 	arrowUp: '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>',

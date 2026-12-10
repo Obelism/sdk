@@ -278,6 +278,7 @@ button.chip:disabled { opacity: .5; }
 	border: 1px solid rgb(var(--theme-border-rgb) / .3); color: rgb(var(--theme-foreground-muted-rgb));
 }
 .option .icon { color: rgb(var(--theme-accent-rgb)); }
+.option.folder .icon:not(.current), .option.back .icon { color: rgb(var(--theme-foreground-muted-rgb)); }
 .empty { padding: 8px 12px; color: rgb(var(--theme-foreground-muted-rgb)); }
 .empty.error { color: var(--theme-error); }
 [hidden] { display: none !important; }
