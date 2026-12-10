@@ -1,5 +1,16 @@
 # @obelism/content
 
+## 0.34.0
+
+### Minor Changes
+
+- e33a58f: The page picker groups pages that share a folder, like /article, into one row that opens to all of them.
+- c8f9277: The on-site editor's head has a Click rates toggle that shows the rates of everything on the page; the Ask button is gone (`showAllStats`, `statsAll`).
+
+### Patch Changes
+
+- fbd0118: `./oidc` accepts `@vercel/oidc` 5 as well as 4.
+
 ## 0.33.0
 
 ### Minor Changes

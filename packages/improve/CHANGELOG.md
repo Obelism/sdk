@@ -1,5 +1,11 @@
 # @obelism/improve-sdk
 
+## 3.8.3
+
+### Patch Changes
+
+- fbd0118: `./oidc` accepts `@vercel/oidc` 5 as well as 4.
+
 ## 3.8.2
 
 ### Patch Changes

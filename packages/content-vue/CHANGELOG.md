@@ -1,5 +1,18 @@
 # @obelism/content-vue
 
+## 0.2.0
+
+### Minor Changes
+
+- c8f9277: The on-site editor's head has a Click rates toggle that shows the rates of everything on the page; the Ask button is gone (`showAllStats`, `statsAll`).
+
+### Patch Changes
+
+- Updated dependencies [fbd0118]
+- Updated dependencies [e33a58f]
+- Updated dependencies [c8f9277]
+  - @obelism/content@0.34.0
+
 ## 0.1.4
 
 ### Patch Changes
