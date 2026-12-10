@@ -1,7 +1,7 @@
 {
 	"name": "@obelism/content-plugin",
 	"description": "Build Obelism Content plugins: a field's input or a dashboard page in a frame, and verifying their context tokens",
-	"version": "0.6.0",
+	"version": "0.6.1",
 	"keywords": [
 		"cms",
 		"headless-cms",
@@ -92,7 +92,7 @@
 	},
 	"dependencies": {
 		"@noble/post-quantum": "^0.8.0",
-		"@obelism/content": "^0.33.0"
+		"@obelism/content": "^0.34.0"
 	},
 	"devDependencies": {
 		"@obelism/sdk-typescript-config": "^0.0.0",
