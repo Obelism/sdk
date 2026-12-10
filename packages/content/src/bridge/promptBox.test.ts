@@ -121,6 +121,7 @@ const fakeBridge = (mode: 'editor' | 'site' = 'editor') => {
 		signOut: vi.fn(),
 		select: vi.fn(),
 		setSelecting: vi.fn(),
+		showAllStats: vi.fn(),
 		destroy: () => {},
 	}
 	const setState = (next: Partial<BridgeState>) => {

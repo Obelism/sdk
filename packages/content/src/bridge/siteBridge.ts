@@ -294,6 +294,7 @@ export const createSiteBridge = (
 			onSelect: (uid) => highlight(uid),
 			checked: (id) => answered.has(id),
 			shows: (id, element) =>
+				getState().statsAll ||
 				revealed.has(
 					element.closest(`[${UID_ATTRIBUTE}]`)?.getAttribute(UID_ATTRIBUTE) ??
 						id,
@@ -750,6 +751,11 @@ export const createSiteBridge = (
 			if (selecting) doc.documentElement.setAttribute('data-cms-selecting', '')
 			else doc.documentElement.removeAttribute('data-cms-selecting')
 			setState({ selecting, statsVisible: selecting })
+			showStats()
+		},
+
+		showAllStats(all) {
+			setState({ statsAll: all })
 			showStats()
 		},
 

@@ -1036,6 +1036,45 @@ describe('createSiteBridge', () => {
 		expect(document.querySelector('[data-obelism-stats]')).toBeNull()
 	})
 
+	it('tags every rate on the page with showAllStats, none selected', async () => {
+		document.body.insertAdjacentHTML(
+			'beforeend',
+			'<button data-numbers-id="menu">Menu</button>' +
+				'<main data-cms-entry="entry_home">' +
+				'<a data-cms-uid="b_work" data-numbers-id="b_work">Our work</a>' +
+				'</main>',
+		)
+		for (const element of document.querySelectorAll('[data-numbers-id]'))
+			element.getBoundingClientRect = () =>
+				({ top: 10, bottom: 50, right: 200, width: 100, height: 40 }) as DOMRect
+		const stats = {
+			b_work: { clicks: 30, clickers: 25, viewers: 100, rate: 0.25 },
+			menu: { clicks: 3, clickers: 2, viewers: 4, rate: 0.5 },
+		}
+		const { win } = site({
+			session: () => SESSION,
+			stats: () => ({ stats }),
+		})
+		const bridge = createSiteBridge(win, '/cms')
+		await vi.waitFor(() => expect(bridge.getState().stats).toEqual(stats))
+		const tags = () =>
+			[
+				...(document
+					.querySelector('[data-obelism-stats]')
+					?.shadowRoot?.querySelectorAll('[data-status]') ?? []),
+			].map((tag) => tag.getAttribute('data-uid'))
+
+		bridge.setSelecting(true)
+		expect(tags()).toEqual([])
+		bridge.showAllStats(true)
+		expect(bridge.getState().statsAll).toBe(true)
+		expect(tags()).toEqual(['menu', 'b_work'])
+		bridge.showAllStats(false)
+		expect(bridge.getState().statsAll).toBe(false)
+		expect(tags()).toEqual([])
+		bridge.destroy()
+	})
+
 	it('tags nothing when the CMS has no stats for the site', async () => {
 		document.body.insertAdjacentHTML(
 			'beforeend',

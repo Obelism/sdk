@@ -158,11 +158,13 @@ export type ContentPromptState = BridgeState & {
 	undo: () => void
 	select: (uid: string | null) => void
 	// Editing on the site (see ContentBridge): store the in-memory changes,
-	// publish, sign out, and whether clicks select blocks.
+	// publish, sign out, whether clicks select blocks, and whether every
+	// rate shows.
 	save: () => Promise<void>
 	publish: () => Promise<void>
 	signOut: () => void
 	setSelecting: (selecting: boolean) => void
+	showAllStats: (all: boolean) => void
 }
 
 const notStarted = () =>
@@ -202,5 +204,6 @@ export const useContentPrompt = ({
 		publish: bridge ? bridge.publish : notOnSite,
 		signOut: bridge ? bridge.signOut : noop,
 		setSelecting: bridge ? bridge.setSelecting : noop,
+		showAllStats: bridge ? bridge.showAllStats : noop,
 	}
 }
