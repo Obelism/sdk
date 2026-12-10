@@ -72,7 +72,6 @@ describe('createPagesPicker folders', () => {
 		expect(folder.className).toContain('folder')
 		expect(folder.getAttribute('role')).toBe('option')
 		expect(folder.id).toBe('obelism-page-1')
-		expect(folder.getAttribute('aria-label')).toBe('/article, 4 pages')
 		expect(folder.querySelector('.option-path')?.textContent).toBe(
 			'Wallet, Joins, 2 more',
 		)
@@ -150,6 +149,59 @@ describe('createPagesPicker folders', () => {
 		options()[1]!.click()
 		options()[2]!.click()
 		expect(bridge.openPage).toHaveBeenCalledWith(PAGES[2])
+	})
+
+	it('puts a page at the folder’s own path in the folder', async () => {
+		const bridge = {
+			entryId: 'x',
+			pages: vi.fn(async () => [
+				page('index', 'Articles', 'article'),
+				page('a1', 'Wallet', 'article/wallet'),
+			]),
+			openPage: vi.fn(),
+		}
+		const picker = createPagesPicker(
+			document,
+			bridge as unknown as ContentBridge,
+			SHARED_LABELS,
+			{ onLoad: () => {}, onClose: () => {} },
+		)
+		await picker.fetch()
+		picker.render()
+		expect(
+			[...picker.list.querySelectorAll('.option-text span:first-child')].map(
+				(span) => span.textContent,
+			),
+		).toEqual(['/article'])
+	})
+
+	it('clears a search in a folder on Escape before leaving it', async () => {
+		const { titles, key, type, picker } = await setup()
+		key('ArrowDown')
+		key('Enter')
+		type('year')
+		key('Escape')
+		expect(picker.search.value).toBe('')
+		expect(titles()[0]).toBe('All pages')
+		key('Escape')
+		expect(titles()[1]).toBe('/article')
+	})
+
+	it('activates the current page’s folder when reset before the pages load', async () => {
+		const bridge = {
+			entryId: 'a3',
+			pages: vi.fn(async () => PAGES),
+			openPage: vi.fn(),
+		}
+		const picker = createPagesPicker(
+			document,
+			bridge as unknown as ContentBridge,
+			SHARED_LABELS,
+			{ onLoad: () => {}, onClose: () => {} },
+		)
+		picker.reset()
+		await picker.fetch()
+		expect(picker.list.querySelector('.active')?.id).toBe('obelism-page-1')
 	})
 
 	it('resets to the folder holding the current page, marked', async () => {

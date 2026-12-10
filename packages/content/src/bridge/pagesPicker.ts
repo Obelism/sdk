@@ -17,7 +17,8 @@ export type PagesPicker = {
 	// Fetched once; again after a failure, or after `forget`.
 	fetch(): Promise<void>
 	forget(): void
-	// Ready to pick: no search, the current page active.
+	// Ready to pick: no search, no folder open, the current page or the
+	// folder holding it active.
 	reset(): void
 	render(): void
 }
@@ -31,7 +32,7 @@ export const createPagesPicker = (
 		onClose,
 	}: {
 		onLoad: () => void
-		// Escape, or the current page picked.
+		// Escape outside a folder, or the current page picked.
 		onClose: () => void
 	},
 ): PagesPicker => {
@@ -62,20 +63,20 @@ export const createPagesPicker = (
 	let load: Promise<void> | null = null
 	let error: string | null = null
 	let active = 0
-	// The first path segment of the folder shown, if one is.
-	let folder: string | null = null
+	let openSegment: string | null = null
+	// `reset` before the pages arrive: the current row is found once they do.
+	let activateCurrentOnLoad = false
 
 	type Row =
 		| { kind: 'page'; page: SitePage }
 		| { kind: 'folder'; segment: string; pages: SitePage[] }
 		| { kind: 'back'; segment: string }
 
-	const segmentOf = (page: SitePage) => {
-		const slash = page.path.indexOf('/')
-		return slash > 0 ? page.path.slice(0, slash) : null
-	}
+	const segmentOf = (page: SitePage) => page.path.split('/')[0] || null
 
-	const filter = (list: SitePage[]) => {
+	const isCurrent = (page: SitePage) => page.entryId === bridge.entryId
+
+	const matchingSearch = (list: SitePage[]) => {
 		const query = search.value.trim().toLowerCase()
 		return list.filter(
 			(page) =>
@@ -86,36 +87,35 @@ export const createPagesPicker = (
 		)
 	}
 
-	const folderPages = (segment: string) =>
-		(pages ?? []).filter((page) => segmentOf(page) === segment)
+	const pageRows = (list: SitePage[]) =>
+		list.map((page): Row => ({ kind: 'page', page }))
 
 	const rows = (): Row[] => {
-		if (folder !== null) {
+		const all = pages ?? []
+		if (openSegment !== null) {
+			const segment = openSegment
 			return [
-				{ kind: 'back', segment: folder },
-				...filter(folderPages(folder)).map((page): Row => ({
-					kind: 'page',
-					page,
-				})),
+				{ kind: 'back', segment },
+				...pageRows(
+					matchingSearch(all.filter((page) => segmentOf(page) === segment)),
+				),
 			]
 		}
-		if (search.value.trim()) {
-			return filter(pages ?? []).map((page): Row => ({ kind: 'page', page }))
-		}
-		const counts = new Map<string, number>()
-		for (const page of pages ?? []) {
+		if (search.value.trim()) return pageRows(matchingSearch(all))
+		const folders = new Map<string, SitePage[]>()
+		for (const page of all) {
 			const segment = segmentOf(page)
-			if (segment !== null) counts.set(segment, (counts.get(segment) ?? 0) + 1)
+			if (segment !== null)
+				folders.set(segment, [...(folders.get(segment) ?? []), page])
 		}
 		const result: Row[] = []
-		const seen = new Set<string>()
-		for (const page of pages ?? []) {
+		for (const page of all) {
 			const segment = segmentOf(page)
-			if (segment === null || (counts.get(segment) ?? 0) < 2) {
+			const folder = segment === null ? undefined : folders.get(segment)
+			if (segment === null || !folder || folder.length < 2) {
 				result.push({ kind: 'page', page })
-			} else if (!seen.has(segment)) {
-				seen.add(segment)
-				result.push({ kind: 'folder', segment, pages: folderPages(segment) })
+			} else if (folder[0] === page) {
+				result.push({ kind: 'folder', segment, pages: folder })
 			}
 		}
 		return result
@@ -124,27 +124,31 @@ export const createPagesPicker = (
 	const rowIndex = (test: (row: Row) => boolean) =>
 		Math.max(0, rows().findIndex(test))
 
-	const openFolder = (segment: string) => {
-		folder = segment
-		search.value = ''
-		active = 1
-		render()
-		search.focus()
-	}
+	const firstPageRow = () => rowIndex((row) => row.kind === 'page')
 
-	const closeFolder = () => {
-		const segment = folder
-		folder = null
+	const currentRow = () =>
+		rowIndex((row) =>
+			row.kind === 'page'
+				? isCurrent(row.page)
+				: row.kind === 'folder' && row.pages.some(isCurrent),
+		)
+
+	const showFolder = (segment: string | null) => {
+		const left = openSegment
+		openSegment = segment
 		search.value = ''
-		active = rowIndex((row) => row.kind === 'folder' && row.segment === segment)
+		active =
+			segment === null
+				? rowIndex((row) => row.kind === 'folder' && row.segment === left)
+				: firstPageRow()
 		render()
 		search.focus()
 	}
 
 	const choose = (row: Row) => {
-		if (row.kind === 'folder') return openFolder(row.segment)
-		if (row.kind === 'back') return closeFolder()
-		if (row.page.entryId === bridge.entryId) return onClose()
+		if (row.kind === 'folder') return showFolder(row.segment)
+		if (row.kind === 'back') return showFolder(null)
+		if (isCurrent(row.page)) return onClose()
 		// Asks first when changes aren't saved; stays here if told no.
 		bridge.openPage(row.page)
 	}
@@ -188,13 +192,6 @@ export const createPagesPicker = (
 						fill(labels.pagesFolderMore, { count: row.pages.length - 2 }),
 					)
 				}
-				option.setAttribute(
-					'aria-label',
-					fill(labels.pagesFolder, {
-						name: `/${row.segment}`,
-						count: row.pages.length,
-					}),
-				)
 				option.appendChild(rowText(`/${row.segment}`, names.join(', ')))
 				option.appendChild(
 					element(doc, 'span', {
@@ -202,7 +199,7 @@ export const createPagesPicker = (
 						textContent: String(row.pages.length),
 					}),
 				)
-				if (row.pages.some(({ entryId }) => entryId === bridge.entryId)) {
+				if (row.pages.some(isCurrent)) {
 					option.appendChild(currentCheck())
 				}
 				option.appendChild(icon(doc, 'chevronRight'))
@@ -218,7 +215,7 @@ export const createPagesPicker = (
 						}),
 					)
 				}
-				if (page.entryId === bridge.entryId) {
+				if (isCurrent(page)) {
 					option.setAttribute('aria-current', 'page')
 					option.appendChild(currentCheck())
 				}
@@ -233,9 +230,9 @@ export const createPagesPicker = (
 		} else {
 			search.removeAttribute('aria-activedescendant')
 		}
-		const pageRows = options.filter((row) => row.kind !== 'back').length
+		const pageCount = options.filter((row) => row.kind !== 'back').length
 		const text = error ?? (pages ? '' : labels.pagesLoading)
-		note.textContent = text || (pageRows === 0 ? labels.pagesEmpty : '')
+		note.textContent = text || (pageCount === 0 ? labels.pagesEmpty : '')
 		note.hidden = !note.textContent
 		note.className = `empty${error ? ' error' : ''}`
 	}
@@ -245,6 +242,8 @@ export const createPagesPicker = (
 			(list) => {
 				pages = list
 				error = null
+				if (activateCurrentOnLoad) active = currentRow()
+				activateCurrentOnLoad = false
 				render()
 				onLoad()
 			},
@@ -259,12 +258,12 @@ export const createPagesPicker = (
 	}
 
 	search.addEventListener('input', () => {
-		active = folder === null ? 0 : 1
+		active = firstPageRow()
 		render()
 	})
 	search.addEventListener('keydown', (event) => {
 		const count = list.children.length
-		const empty = search.value === ''
+		const searchEmpty = search.value === ''
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault()
 			if (count === 0) return
@@ -276,20 +275,25 @@ export const createPagesPicker = (
 			if (row) choose(row)
 		} else if (event.key === 'Escape') {
 			event.preventDefault()
-			if (folder === null) onClose()
-			else closeFolder()
+			if (openSegment === null) onClose()
+			else if (searchEmpty) showFolder(null)
+			else {
+				search.value = ''
+				active = firstPageRow()
+				render()
+			}
 		} else if (
-			folder !== null &&
-			empty &&
+			openSegment !== null &&
+			searchEmpty &&
 			(event.key === 'Backspace' || event.key === 'ArrowLeft')
 		) {
 			event.preventDefault()
-			closeFolder()
-		} else if (event.key === 'ArrowRight' && empty) {
+			showFolder(null)
+		} else if (event.key === 'ArrowRight' && searchEmpty) {
 			const row = rows()[active]
 			if (row?.kind !== 'folder') return
 			event.preventDefault()
-			openFolder(row.segment)
+			showFolder(row.segment)
 		}
 	})
 
@@ -304,23 +308,18 @@ export const createPagesPicker = (
 		get error() {
 			return error
 		},
-		current: () =>
-			pages?.find(({ entryId }) => entryId === bridge.entryId) ?? null,
+		current: () => pages?.find(isCurrent) ?? null,
 		fetch,
 		forget() {
 			pages = null
 			load = null
-			folder = null
+			openSegment = null
 		},
 		reset() {
 			search.value = ''
-			folder = null
-			active = rowIndex((row) =>
-				row.kind === 'page'
-					? row.page.entryId === bridge.entryId
-					: row.kind === 'folder' &&
-						row.pages.some(({ entryId }) => entryId === bridge.entryId),
-			)
+			openSegment = null
+			active = currentRow()
+			activateCurrentOnLoad = pages === null
 			void fetch()
 			render()
 		},
