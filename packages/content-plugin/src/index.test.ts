@@ -364,11 +364,11 @@ describe('connect', () => {
 		await wait()
 		expect(sent).toEqual([])
 
+		const asking = next(port)
 		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-		await wait()
-		expect(sent).toHaveLength(1)
-		const asked = sent[0] as { id: string }
+		const asked = (await asking) as { id: string }
 		expect(asked).toEqual({ type: 'display', display: 'inline', id: asked.id })
+		port.onmessage = ({ data }) => sent.push(data)
 
 		port.postMessage({
 			type: 'displayChanged',
@@ -449,12 +449,10 @@ describe('connect', () => {
 		port.postMessage(CONTEXT)
 		const plugin = await connecting
 
-		const sent: unknown[] = []
-		port.onmessage = ({ data }) => sent.push(data)
+		const sent = next(port)
 		const child = addChild(640)
-		await wait()
+		expect(await sent).toEqual({ type: 'height', height: 640 })
 		expect(observers[0]!.observed.has(child)).toBe(true)
-		expect(sent).toEqual([{ type: 'height', height: 640 }])
 		plugin.disconnect()
 	})
 
