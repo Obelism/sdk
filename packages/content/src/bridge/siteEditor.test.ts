@@ -368,6 +368,25 @@ describe('mountSiteEditor', () => {
 		)
 	})
 
+	it('keeps the ask view while a suggestion waits, even once the form comes', async () => {
+		const { bridge, setState, answer } = fakeBridge()
+		unmount = mountSiteEditor(document, bridge)
+		setState({ features: ['prompt', 'save'] })
+
+		type('Shorter')
+		await vi.waitFor(() => expect(bridge.prompt).toHaveBeenCalledTimes(1))
+		answer({ summary: 'Shorter.' })
+		await vi.waitFor(() => expect($('.answer').dataset.status).toBe('pending'))
+
+		setState({ features: ['prompt', 'save', 'form'] })
+		expect($('.ask').hidden).toBe(false)
+		expect($('.fields').hidden).toBe(true)
+
+		button('Keep it', '.answer').click()
+		expect($('.ask').hidden).toBe(true)
+		expect($('.fields').hidden).toBe(false)
+	})
+
 	it('undoes a suggestion, or tries another', async () => {
 		const { bridge, setState, answer } = fakeBridge()
 		unmount = mountSiteEditor(document, bridge)
@@ -459,7 +478,7 @@ describe('mountSiteEditor', () => {
 		expect(rates.getAttribute('aria-pressed')).toBe('false')
 	})
 
-	it('turns the click rates toggle off with the outlines', () => {
+	it('disables the click rates toggle with the outlines', () => {
 		const { bridge, setState } = fakeBridge()
 		unmount = mountSiteEditor(document, bridge)
 		setState({
@@ -467,10 +486,13 @@ describe('mountSiteEditor', () => {
 			stats: { hero_1: { clicks: 4, clickers: 3, viewers: 40, rate: 0.075 } },
 		})
 		const rates = button('Click rates', '.head')
+		rates.click()
 		$<HTMLButtonElement>('.eye').click()
 		expect(rates.disabled).toBe(true)
+		expect(rates.getAttribute('aria-pressed')).toBe('false')
 		$<HTMLButtonElement>('.eye').click()
 		expect(rates.disabled).toBe(false)
+		expect(rates.getAttribute('aria-pressed')).toBe('true')
 	})
 
 	it('loads a form that failed again when it comes back', () => {
@@ -686,7 +708,7 @@ describe('mountSiteEditor', () => {
 		unmount = mountSiteEditor(document, bridge, { signOut: false, actions })
 		setState({ features: ['prompt'] })
 		expect($('.exit').hidden).toBe(true)
-		expect($('.mode').hidden).toBe(true)
+		expect($('.rates').hidden).toBe(true)
 		expect(actions.slot).toBe('actions-footer')
 		$<HTMLButtonElement>('.head .icon-button').click()
 		expect(actions.slot).toBe('actions-bar')
@@ -699,7 +721,7 @@ describe('mountSiteEditor', () => {
 		unmount = mountSiteEditor(document, bridge)
 		setState({ features: ['prompt', 'create', 'save', 'form'] })
 		expect($('.path').hidden).toBe(false)
-		expect($('.mode').hidden).toBe(true)
+		expect($('.rates').hidden).toBe(true)
 		expect(button('Save draft').hidden).toBe(true)
 		expect($('.note > span:not(.icon)').textContent).toBe('New page')
 

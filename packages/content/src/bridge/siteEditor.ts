@@ -189,15 +189,15 @@ button:disabled { cursor: not-allowed; }
 .empty.error { color: rgb(var(--negative)); }
 .new-page { justify-content: flex-start; }
 
-.mode {
+.rates {
 	display: inline-flex; align-items: center; gap: 6px; flex: none; height: 32px;
 	padding: 0 12px; border-radius: 999px; background: rgb(var(--paper));
 	font-size: 13px; font-weight: 500; color: rgb(var(--soft));
 }
-.mode:hover:not(:disabled) { background: rgb(var(--actions)); color: rgb(var(--fg)); }
-.mode[aria-pressed='true'] { background: rgb(var(--coral-wash)); color: rgb(var(--coral-ink)); }
-.mode:disabled { opacity: .5; }
-.mode .mark svg { width: 12px; height: 12px; }
+.rates:hover:not(:disabled) { background: rgb(var(--actions)); color: rgb(var(--fg)); }
+.rates[aria-pressed='true'] { background: rgb(var(--coral-wash)); color: rgb(var(--coral-ink)); }
+.rates:disabled { opacity: .5; }
+.rates .icon svg { width: 14px; height: 14px; }
 .ask, .fields { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 14px; display: flex; flex-direction: column; gap: 14px; }
 .note {
@@ -535,9 +535,7 @@ export const mountSiteEditor = (
 	const minimise = button('icon-button hit', icon('dash'))
 	minimise.setAttribute('aria-label', labels.minimize)
 	minimise.title = labels.minimize
-	// Pressed while every rate on the page shows, not only the selected
-	// blocks'.
-	const clickRates = button('mode hit', icon('chart'), labels.clickRates)
+	const clickRates = button('rates hit', icon('chart'), labels.clickRates)
 	clickRates.setAttribute('aria-pressed', 'false')
 	clickRates.title = labels.clickRatesTitle
 	const head = element(
@@ -1131,8 +1129,9 @@ export const mountSiteEditor = (
 		const hasForm = page.canForm && state.features.includes('form')
 		const shown = available && open
 		creating = page.creating
-		view = hasForm ? 'fields' : 'ask'
 		const waiting = pending().length > 0
+		// A suggestion waiting when the form arrives is kept or undone first.
+		view = hasForm && !waiting ? 'fields' : 'ask'
 		// Steps undone elsewhere (or saved away) aren't any answer's any more.
 		for (const answer of answers)
 			if (answer.step !== null && answer.step > (state.undoSteps ?? 0))
@@ -1185,7 +1184,7 @@ export const mountSiteEditor = (
 			environment === 'production' ? labels.envProduction : (environment ?? '')
 
 		clickRates.hidden = Object.keys(state.stats).length === 0
-		clickRates.setAttribute('aria-pressed', String(state.statsAll))
+		clickRates.setAttribute('aria-pressed', String(state.statsAll && selecting))
 		clickRates.disabled = !selecting
 		ask.hidden = view !== 'ask'
 		fields.hidden = view !== 'fields'

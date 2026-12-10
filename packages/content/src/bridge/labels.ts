@@ -149,7 +149,7 @@ export type SiteEditorLabels = SharedLabels & {
 	// `{count}`: changed fields not shown.
 	moreChanges: string
 	keepFirst: string
-	/** @deprecated unused */
+	/** @deprecated the on-site editor no longer asks this */
 	keepBeforeFields: string
 	clickRates: string
 	clickRatesTitle: string
