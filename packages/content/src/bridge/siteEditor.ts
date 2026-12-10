@@ -19,11 +19,12 @@ import { bridgeView } from './view'
 
 // The on-site editor: editing a site signed in to edit (siteBridge.ts) from
 // a panel docked on the right, the site reflowed beside it. Edit fields (the
-// CMS's form, see formFrame.ts) first; Ask — a small button in the head — for
-// prompts, previewed on the page until kept. The blocks on the page outlined
-// with their names; a launcher at the bottom left to hide the panel or the
-// outlines, and to exit. Plain DOM in a shadow root, like the prompt box,
-// which the visual editor and Content's canvas keep using.
+// CMS's form, see formFrame.ts); without the form, Ask for prompts, previewed
+// on the page until kept. A Click rates toggle in the head shows the rates of
+// everything on the page. The blocks on the page outlined with their names; a
+// launcher at the bottom left to hide the panel or the outlines, and to exit.
+// Plain DOM in a shadow root, like the prompt box, which the visual editor and
+// Content's canvas keep using.
 
 export type SiteEditorOptions = Omit<PromptBoxOptions, 'labels'> & {
 	labels?: Partial<SiteEditorLabels> | undefined
@@ -188,15 +189,15 @@ button:disabled { cursor: not-allowed; }
 .empty.error { color: rgb(var(--negative)); }
 .new-page { justify-content: flex-start; }
 
-.mode {
+.rates {
 	display: inline-flex; align-items: center; gap: 6px; flex: none; height: 32px;
 	padding: 0 12px; border-radius: 999px; background: rgb(var(--paper));
 	font-size: 13px; font-weight: 500; color: rgb(var(--soft));
 }
-.mode:hover:not(:disabled) { background: rgb(var(--actions)); color: rgb(var(--fg)); }
-.mode[aria-pressed='true'] { background: rgb(var(--coral-wash)); color: rgb(var(--coral-ink)); }
-.mode:disabled { opacity: .5; }
-.mode .mark svg { width: 12px; height: 12px; }
+.rates:hover:not(:disabled) { background: rgb(var(--actions)); color: rgb(var(--fg)); }
+.rates[aria-pressed='true'] { background: rgb(var(--coral-wash)); color: rgb(var(--coral-ink)); }
+.rates:disabled { opacity: .5; }
+.rates .icon svg { width: 14px; height: 14px; }
 .ask, .fields { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 14px; display: flex; flex-direction: column; gap: 14px; }
 .note {
@@ -211,10 +212,6 @@ button:disabled { cursor: not-allowed; }
 .note button::after { content: ''; position: absolute; inset: -13px -6px; }
 .scroll > .note { position: sticky; top: 0; z-index: 1; }
 .intro { color: rgb(var(--muted)); font-size: 13px; }
-.gate {
-	display: grid; gap: 8px; margin: 10px 14px 0; padding: 10px 12px; border-radius: 12px;
-	background: rgb(var(--coral-wash)); color: rgb(var(--coral-ink)); font-size: 12px; line-height: 18px;
-}
 .shop { display: grid; gap: 10px; justify-items: start; padding: 12px; border-radius: 14px; background: rgb(var(--subtle)); }
 .log { display: flex; flex-direction: column; gap: 14px; }
 .bubble {
@@ -538,10 +535,9 @@ export const mountSiteEditor = (
 	const minimise = button('icon-button hit', icon('dash'))
 	minimise.setAttribute('aria-label', labels.minimize)
 	minimise.title = labels.minimize
-	// The fields are the editor's first view; Ask is this small button beside
-	// the minimise one, pressed while the ask view shows.
-	const askMode = button('mode hit', mark(), labels.modePrompt)
-	askMode.setAttribute('aria-pressed', 'false')
+	const clickRates = button('rates hit', icon('chart'), labels.clickRates)
+	clickRates.setAttribute('aria-pressed', 'false')
+	clickRates.title = labels.clickRatesTitle
 	const head = element(
 		doc,
 		'div',
@@ -551,7 +547,7 @@ export const mountSiteEditor = (
 		pageName,
 		env,
 		element(doc, 'span', { className: 'spacer' }),
-		askMode,
+		clickRates,
 		minimise,
 	)
 
@@ -569,19 +565,6 @@ export const mountSiteEditor = (
 		picker.note,
 		newPage,
 	)
-
-	// Edit fields asked for while a suggestion waits: it's kept or undone
-	// first, never by the switch itself.
-	const gateKeep = button('button primary', labels.keep)
-	const gateUndo = button('button quiet', labels.undo)
-	const gate = element(
-		doc,
-		'div',
-		{ className: 'gate' },
-		element(doc, 'p', { textContent: labels.keepBeforeFields }),
-		element(doc, 'div', { className: 'actions' }, gateKeep, gateUndo),
-	)
-	gate.setAttribute('role', 'alert')
 
 	const noteText = element(doc, 'span')
 	const up = button('', labels.scopeEntry)
@@ -711,7 +694,6 @@ export const mountSiteEditor = (
 		{ className: 'panel', id: 'obelism-editor' },
 		head,
 		pagesBox,
-		gate,
 		ask,
 		fields,
 		foot,
@@ -768,11 +750,8 @@ export const mountSiteEditor = (
 	shadow.append(element(doc, 'style', { textContent: CSS }), root)
 
 	let open = readOpen(win)
-	// The fields are the first view (mode); without the form the ask view
-	// shows instead (view), and back once the form is there.
-	let mode: 'ask' | 'fields' = 'fields'
+	// Without the form the ask view shows instead, and back once it's there.
 	let view: 'ask' | 'fields' = 'fields'
-	let gated = false
 	let creating = false
 	let outlines = true
 	let picking = false
@@ -1150,9 +1129,9 @@ export const mountSiteEditor = (
 		const hasForm = page.canForm && state.features.includes('form')
 		const shown = available && open
 		creating = page.creating
-		view = hasForm ? mode : 'ask'
 		const waiting = pending().length > 0
-		if (!waiting || view === 'fields') gated = false
+		// A suggestion waiting when the form arrives is kept or undone first.
+		view = hasForm && !waiting ? 'fields' : 'ask'
 		// Steps undone elsewhere (or saved away) aren't any answer's any more.
 		for (const answer of answers)
 			if (answer.step !== null && answer.step > (state.undoSteps ?? 0))
@@ -1204,11 +1183,9 @@ export const mountSiteEditor = (
 		envText.textContent =
 			environment === 'production' ? labels.envProduction : (environment ?? '')
 
-		askMode.hidden = !hasForm
-		askMode.setAttribute('aria-pressed', String(view === 'ask'))
-		askMode.disabled = busy
-		gate.hidden = !gated
-		gateKeep.disabled = gateUndo.disabled = busy
+		clickRates.hidden = Object.keys(state.stats).length === 0
+		clickRates.setAttribute('aria-pressed', String(state.statsAll && selecting))
+		clickRates.disabled = !selecting
 		ask.hidden = view !== 'ask'
 		fields.hidden = view !== 'fields'
 
@@ -1360,19 +1337,6 @@ export const mountSiteEditor = (
 		}
 	}
 
-	const setMode = (next: 'ask' | 'fields') => {
-		if (next === 'fields' && pending().length > 0) {
-			gated = true
-			refresh()
-			gateKeep.focus()
-			return
-		}
-		gated = false
-		if (mode === next) return refresh()
-		mode = next
-		refresh()
-	}
-
 	const setCreating = (next: boolean) => {
 		creating = next
 		picking = false
@@ -1406,22 +1370,22 @@ export const mountSiteEditor = (
 		return true
 	}
 
-	const keepAll = (focus = true) => {
+	const keepAll = () => {
 		const waiting = pending()
 		if (!waiting.length || !decidable()) return
 		waiting.forEach((answer) => {
 			answer.status = 'kept'
 		})
 		refresh()
-		if (focus) input.focus()
+		input.focus()
 	}
 
-	const undoAnswer = (answer: Answer, focus = true) => {
+	const undoAnswer = (answer: Answer) => {
 		if (answer !== decidable()) return
 		bridge.undo()
 		answer.status = 'undone'
 		refresh()
-		if (focus) input.focus()
+		input.focus()
 	}
 
 	// Runs a prompt on `uid` (null: the page) and shows what it changed. The
@@ -1535,20 +1499,9 @@ export const mountSiteEditor = (
 		shopMessage = await addShopPage(bridge, labels)
 		refresh()
 	})
-	askMode.addEventListener('click', () =>
-		setMode(mode === 'ask' ? 'fields' : 'ask'),
+	clickRates.addEventListener('click', () =>
+		bridge.showAllStats(!bridge.getState().statsAll),
 	)
-	gateKeep.addEventListener('click', () => {
-		keepAll(false)
-		setMode('fields')
-		focusForm()
-	})
-	gateUndo.addEventListener('click', () => {
-		for (let answer = decidable(); answer; answer = decidable())
-			undoAnswer(answer, false)
-		setMode('fields')
-		focusForm()
-	})
 	undo.addEventListener('click', () => {
 		const step = bridge.getState().undoSteps
 		const answer =

@@ -165,8 +165,10 @@ The SDK communicates with two endpoints (see `packages/improve/src/config/urls.t
     per content type, from the model). The CMS's `getProjectSetup` MCP tool tells agents to run `init`
   - On a site signed in to edit, `getContentBridge` mounts the on-site
     editor (`bridge/siteEditor.ts`, `mountSiteEditor`) instead of the prompt
-    box: a panel docked beside the site (Ask, Edit fields = the form frame,
-    answers previewed until kept), block names drawn on the page, a launcher.
+    box: a panel docked beside the site (Edit fields = the form frame; Ask,
+    answers previewed until kept, only without the form; a Click rates toggle
+    in the head, `showAllStats`, for every rate on the page rather than the
+    selected blocks'), block names drawn on the page, a launcher.
     The prompt box stays for the visual editor and Content's canvas. What
     both share is in `bridge/labels.ts` (`SharedLabels`, then
     `PromptLabels` / `SiteEditorLabels`), `dom.ts` (icons, marks),

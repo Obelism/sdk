@@ -149,7 +149,10 @@ export type SiteEditorLabels = SharedLabels & {
 	// `{count}`: changed fields not shown.
 	moreChanges: string
 	keepFirst: string
+	/** @deprecated the on-site editor no longer asks this */
 	keepBeforeFields: string
+	clickRates: string
+	clickRatesTitle: string
 	saveDraft: string
 	upToDate: string
 	saveFailed: string
@@ -186,6 +189,8 @@ export const DEFAULT_SITE_EDITOR_LABELS: SiteEditorLabels = {
 	moreChanges: '{count} more changed',
 	keepFirst: 'Keep or undo the suggestion to save',
 	keepBeforeFields: 'Keep or undo the suggestion before editing fields.',
+	clickRates: 'Click rates',
+	clickRatesTitle: 'Show the click rates of everything on the page',
 	saveDraft: 'Save draft',
 	upToDate: 'No unsaved changes',
 	saveFailed: 'Couldn’t save',

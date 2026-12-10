@@ -64,6 +64,9 @@ export type BridgeState = {
 	// site can also use them.
 	stats: Readonly<Record<string, BlockStats>>
 	statsVisible: boolean
+	// Editing on the site: every rate shows, rather than only the selected
+	// blocks'.
+	statsAll: boolean
 }
 
 export const INITIAL_STATE: BridgeState = {
@@ -77,6 +80,7 @@ export const INITIAL_STATE: BridgeState = {
 	selecting: false,
 	stats: {},
 	statsVisible: false,
+	statsAll: false,
 }
 
 export type PromptResult = { summary: string }
@@ -223,6 +227,9 @@ export type ContentBridge = {
 	// Editing on the site: whether clicks select blocks. The prompt box turns
 	// it on while open.
 	setSelecting(selecting: boolean): void
+	// Editing on the site: whether the rates of everything on the page show
+	// while blocks are outlined, rather than only of what was selected.
+	showAllStats(all: boolean): void
 	// Selects a block, or nothing, on the page and in the editor.
 	select(uid: string | null): void
 	// Removes everything the bridge added to the page.
@@ -389,6 +396,7 @@ export const INERT_METHODS = {
 	signOut: () => {},
 	select: () => {},
 	setSelecting: () => {},
+	showAllStats: () => {},
 } satisfies Partial<ContentBridge>
 
 // A bridge for a page where nothing can be edited.

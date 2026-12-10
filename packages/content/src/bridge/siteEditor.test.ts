@@ -123,6 +123,7 @@ const fakeBridge = () => {
 		signOut: vi.fn(),
 		select: vi.fn((uid: string | null) => setState({ selectedUid: uid })),
 		setSelecting: vi.fn((selecting: boolean) => setState({ selecting })),
+		showAllStats: vi.fn((all: boolean) => setState({ statsAll: all })),
 		destroy: () => {},
 	}
 	return {
@@ -367,6 +368,25 @@ describe('mountSiteEditor', () => {
 		)
 	})
 
+	it('keeps the ask view while a suggestion waits, even once the form comes', async () => {
+		const { bridge, setState, answer } = fakeBridge()
+		unmount = mountSiteEditor(document, bridge)
+		setState({ features: ['prompt', 'save'] })
+
+		type('Shorter')
+		await vi.waitFor(() => expect(bridge.prompt).toHaveBeenCalledTimes(1))
+		answer({ summary: 'Shorter.' })
+		await vi.waitFor(() => expect($('.answer').dataset.status).toBe('pending'))
+
+		setState({ features: ['prompt', 'save', 'form'] })
+		expect($('.ask').hidden).toBe(false)
+		expect($('.fields').hidden).toBe(true)
+
+		button('Keep it', '.answer').click()
+		expect($('.ask').hidden).toBe(true)
+		expect($('.fields').hidden).toBe(false)
+	})
+
 	it('undoes a suggestion, or tries another', async () => {
 		const { bridge, setState, answer } = fakeBridge()
 		unmount = mountSiteEditor(document, bridge)
@@ -421,77 +441,71 @@ describe('mountSiteEditor', () => {
 		)
 	})
 
-	it('asks to keep or undo a suggestion before editing fields', async () => {
-		const { bridge, setState, answer, forms } = fakeBridge()
-		unmount = mountSiteEditor(document, bridge)
-		setState({ features: ['prompt', 'form', 'save'] })
-		// The fields are the first view, and the form is already up.
-		expect($('.fields').hidden).toBe(false)
-		expect($('.ask').hidden).toBe(true)
-		expect(forms).toHaveLength(1)
-
-		button('Ask').click()
-		expect($('.fields').hidden).toBe(true)
-		expect(forms[0]!.frame.isConnected).toBe(true)
-
-		type('Shorter')
-		await vi.waitFor(() => expect(bridge.prompt).toHaveBeenCalled())
-		answer({ summary: 'Shorter.' })
-		await vi.waitFor(() => expect($('.answer').dataset.status).toBe('pending'))
-
-		// Back to the fields with a suggestion waiting: asked first.
-		button('Ask').click()
-		expect($('.gate').hidden).toBe(false)
-		expect($('.gate').textContent).toContain(
-			'Keep or undo the suggestion before editing fields.',
-		)
-		expect(shadow().activeElement).toBe(button('Keep it', '.gate'))
-		expect($('.answer').dataset.status).toBe('pending')
-		expect(button('Ask').getAttribute('aria-pressed')).toBe('true')
-
-		button('Undo', '.gate').click()
-		expect(bridge.undo).toHaveBeenCalledTimes(1)
-		expect($('.answer').dataset.status).toBe('undone')
-		expect($('.gate').hidden).toBe(true)
-		expect(button('Ask').getAttribute('aria-pressed')).toBe('false')
-		expect($('.ask').hidden).toBe(true)
-		expect(forms).toHaveLength(1)
-		expect(forms[0]!.frame.isConnected).toBe(true)
-	})
-
-	it('switches between the fields and the ask view with the head button', () => {
+	it('shows the fields, and the ask view only without the form', () => {
 		const { bridge, setState, forms } = fakeBridge()
 		unmount = mountSiteEditor(document, bridge)
 		setState({ features: ['prompt', 'form'] })
-		const ask = $<HTMLButtonElement>('.mode')
-		expect(ask.getAttribute('aria-pressed')).toBe('false')
+		expect($('.fields').hidden).toBe(false)
+		expect($('.ask').hidden).toBe(true)
 		expect(forms).toHaveLength(1)
+		expect(button('Ask', '.head')).toBeUndefined()
 
-		ask.click()
-		expect(ask.getAttribute('aria-pressed')).toBe('true')
+		setState({ features: ['prompt'] })
 		expect($('.ask').hidden).toBe(false)
 		expect($('.fields').hidden).toBe(true)
-		expect(forms[0]!.frame.isConnected).toBe(true)
-
-		ask.click()
-		expect(ask.getAttribute('aria-pressed')).toBe('false')
-		expect($('.fields').hidden).toBe(false)
-		expect(forms).toHaveLength(1)
-		expect(forms[0]!.frame.isConnected).toBe(true)
 	})
 
-	it('loads a form that failed again when the fields come back', () => {
+	it('shows every click rate on the page with the head toggle', () => {
+		const { bridge, setState } = fakeBridge()
+		unmount = mountSiteEditor(document, bridge)
+		setState({ features: ['prompt', 'form'] })
+		const rates = button('Click rates', '.head')
+		expect(rates.hidden).toBe(true)
+
+		setState({
+			stats: { hero_1: { clicks: 4, clickers: 3, viewers: 40, rate: 0.075 } },
+		})
+		expect(rates.hidden).toBe(false)
+		expect(rates.disabled).toBe(false)
+		expect(rates.title).toBe('Show the click rates of everything on the page')
+		expect(rates.getAttribute('aria-pressed')).toBe('false')
+
+		rates.click()
+		expect(bridge.showAllStats).toHaveBeenLastCalledWith(true)
+		expect(rates.getAttribute('aria-pressed')).toBe('true')
+		rates.click()
+		expect(bridge.showAllStats).toHaveBeenLastCalledWith(false)
+		expect(rates.getAttribute('aria-pressed')).toBe('false')
+	})
+
+	it('disables the click rates toggle with the outlines', () => {
+		const { bridge, setState } = fakeBridge()
+		unmount = mountSiteEditor(document, bridge)
+		setState({
+			features: ['prompt'],
+			stats: { hero_1: { clicks: 4, clickers: 3, viewers: 40, rate: 0.075 } },
+		})
+		const rates = button('Click rates', '.head')
+		rates.click()
+		$<HTMLButtonElement>('.eye').click()
+		expect(rates.disabled).toBe(true)
+		expect(rates.getAttribute('aria-pressed')).toBe('false')
+		$<HTMLButtonElement>('.eye').click()
+		expect(rates.disabled).toBe(false)
+		expect(rates.getAttribute('aria-pressed')).toBe('true')
+	})
+
+	it('loads a form that failed again when it comes back', () => {
 		const { bridge, setState, forms } = fakeBridge()
 		unmount = mountSiteEditor(document, bridge)
 		setState({ features: ['prompt', 'form'] })
 		forms[0]!.options.onError?.('Could not load the form')
 		expect($('.form-note').textContent).toBe('Could not load the form')
 
-		const ask = $<HTMLButtonElement>('.mode')
-		ask.click()
+		setState({ features: ['prompt'] })
 		expect(forms[0]!.frame.isConnected).toBe(false)
 
-		ask.click()
+		setState({ features: ['prompt', 'form'] })
 		expect(forms).toHaveLength(2)
 		expect(forms[1]!.frame.isConnected).toBe(true)
 		expect($('.form-note').textContent).toBe('Opening the form…')
@@ -694,7 +708,7 @@ describe('mountSiteEditor', () => {
 		unmount = mountSiteEditor(document, bridge, { signOut: false, actions })
 		setState({ features: ['prompt'] })
 		expect($('.exit').hidden).toBe(true)
-		expect($('.mode').hidden).toBe(true)
+		expect($('.rates').hidden).toBe(true)
 		expect(actions.slot).toBe('actions-footer')
 		$<HTMLButtonElement>('.head .icon-button').click()
 		expect(actions.slot).toBe('actions-bar')
@@ -707,7 +721,7 @@ describe('mountSiteEditor', () => {
 		unmount = mountSiteEditor(document, bridge)
 		setState({ features: ['prompt', 'create', 'save', 'form'] })
 		expect($('.path').hidden).toBe(false)
-		expect($('.mode').hidden).toBe(true)
+		expect($('.rates').hidden).toBe(true)
 		expect(button('Save draft').hidden).toBe(true)
 		expect($('.note > span:not(.icon)').textContent).toBe('New page')
 
