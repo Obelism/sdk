@@ -241,7 +241,7 @@ export class ContentClient {
 		return result?.entry ?? null
 	}
 
-	// One page of entries, ordered as in the space's tree.
+	// One page of entries.
 	getEntries = <TEntry extends Entry = Entry>({
 		contentType,
 		parentPath,
