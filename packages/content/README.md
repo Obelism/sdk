@@ -40,8 +40,15 @@ await content.getEntries({
 	fields: { category: 'news', 'date[gte]': '2026-01-01', tags: ['a', 'b'] }, // a list: one of them
 	order: '-fields.date',
 })
+await content.getEntries({ parentPath: 'docs', order: 'position' }) // a folder, in its manual order
 await content.getContentModel() //          the model file
 ```
+
+`order` is `position`, `publishedAt`, `firstPublishedAt`, `updatedAt`,
+`name`, `path` or `fields.<apiId>`, with `-` first for descending. `position`
+is an entry's manual order within its folder (as arranged in Content), so it
+only means something with `parentPath`: positions in different folders don't
+compare. Without `order`, entries come by `position`, then `name`.
 
 Each method takes `{ locale, depth, richText, drafts, release, init }` to
 override the defaults.
@@ -383,7 +390,8 @@ const event = await verifyWebhook(request, process.env.CONTENT_WEBHOOK_SECRET!)
 
 `WebhookEvent` is a union on `type`: `entry.published`, `entry.unpublished`,
 `entry.deleted` and `entry.moved` (`data.entry`: `{ id, contentType, name,
-path, paths }`, plus `previousPath` and `previousPaths` when moved), `asset.updated` (`data.asset`,
+path, paths }`; when moved, the entry's `position` in its folder too, plus
+`previousPath` and `previousPaths`), `asset.updated` (`data.asset`,
 `data.entries`), `model.changed` (`data.contentTypes`: `{ apiId, action }`),
 `locales.changed` (`data.defaultLocale`, `data.locales`),
 `entry.review_requested` (`data.entry`, `data.revision`, `data.note`) and

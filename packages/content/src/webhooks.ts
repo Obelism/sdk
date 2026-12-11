@@ -72,10 +72,11 @@ export type EntryDeletedEvent = WebhookEventOf<
 
 // An entry's parent, slug (in any locale) or position changes; everything
 // below `previousPath` (per locale: `previousPaths`) moved with it.
+// `position` is its manual order within its (new) folder.
 export type EntryMovedEvent = WebhookEventOf<
 	'entry.moved',
 	{
-		entry: WebhookEntry
+		entry: WebhookEntry & { position: number }
 		previousPath: string | null
 		previousPaths: Record<string, string>
 	}
