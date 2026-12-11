@@ -1,5 +1,12 @@
 # @obelism/content-react
 
+## 0.5.1
+
+### Patch Changes
+
+- Updated dependencies [8a10b6f]
+  - @obelism/content@0.35.0
+
 ## 0.5.0
 
 ### Minor Changes

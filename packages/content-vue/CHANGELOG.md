@@ -1,5 +1,12 @@
 # @obelism/content-vue
 
+## 0.2.1
+
+### Patch Changes
+
+- Updated dependencies [8a10b6f]
+  - @obelism/content@0.35.0
+
 ## 0.2.0
 
 ### Minor Changes
