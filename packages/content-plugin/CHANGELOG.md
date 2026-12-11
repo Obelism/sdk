@@ -1,5 +1,12 @@
 # @obelism/content-plugin
 
+## 0.6.2
+
+### Patch Changes
+
+- Updated dependencies [8a10b6f]
+  - @obelism/content@0.35.0
+
 ## 0.6.1
 
 ### Patch Changes
