@@ -221,4 +221,26 @@ describe('WebhookEvent', () => {
 			>()
 		}
 	})
+
+	it('gives a moved entry its position', async () => {
+		const moved: WebhookEvent = {
+			type: 'entry.moved',
+			timestamp: '2026-12-11T09:00:00.000Z',
+			space: 'space_1',
+			environment: 'production',
+			data: {
+				entry: { ...page, position: 2 },
+				previousPath: 'hello',
+				previousPaths: { en: 'hello' },
+			},
+		}
+		const verified = await verifyWebhook(
+			signed({ body: JSON.stringify(moved) }),
+			secret,
+		)
+		expect(verified).toEqual(moved)
+		if (verified.type === 'entry.moved') {
+			expectTypeOf(verified.data.entry.position).toEqualTypeOf<number>()
+		}
+	})
 })

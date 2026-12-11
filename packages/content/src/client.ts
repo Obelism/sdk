@@ -78,8 +78,10 @@ export type EntriesQuery = RequestOptions & {
 	// exists (https://content.obelism.studio/docs/api/delivery).
 	fields?:
 		Record<string, FieldFilterValue | readonly FieldFilterValue[]> | undefined
-	// `publishedAt`, `firstPublishedAt`, `updatedAt`, `name`, `path` or
-	// `fields.<apiId>`, `-` first for descending. Default: the tree's order.
+	// `position`, `publishedAt`, `firstPublishedAt`, `updatedAt`, `name`,
+	// `path` or `fields.<apiId>`, `-` first for descending. `position` is the
+	// manual order within a folder: only meaningful with `parentPath`.
+	// Default: `position`, then `name`.
 	order?: string | undefined
 	// 1–100, the API's default is 20.
 	limit?: number | undefined
@@ -239,7 +241,7 @@ export class ContentClient {
 		return result?.entry ?? null
 	}
 
-	// One page of entries, ordered as in the space's tree.
+	// One page of entries.
 	getEntries = <TEntry extends Entry = Entry>({
 		contentType,
 		parentPath,

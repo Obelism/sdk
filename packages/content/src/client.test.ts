@@ -278,6 +278,18 @@ describe('ContentClient', () => {
 		).resolves.toBeNull()
 	})
 
+	it('lists a folder in its manual order', async () => {
+		const fetchMock = respond({ items: [], total: 0, limit: 20, skip: 0 })
+		await new ContentClient({ token: 't', fetch: fetchMock }).getEntries({
+			parentPath: 'docs',
+			order: 'position',
+		})
+		expect(Object.fromEntries(requested(fetchMock).url.searchParams)).toEqual({
+			parentPath: 'docs',
+			order: 'position',
+		})
+	})
+
 	it('asks for the root with an empty parentPath', async () => {
 		const fetchMock = respond({ items: [], total: 0, limit: 20, skip: 0 })
 		await new ContentClient({ token: 't', fetch: fetchMock }).getEntries({
