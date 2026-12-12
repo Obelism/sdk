@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { richTextToHtml, richTextToPlainText } from './richText'
+import { richTextToHtml, richTextToPlainText, SAFE_HREF } from './richText'
 import type { RichTextNode } from './types'
 
 const doc: RichTextNode = {
@@ -93,6 +93,33 @@ describe('richTextToHtml', () => {
 
 	it('renders nothing for no document', () => {
 		expect(richTextToHtml(null)).toBe('')
+	})
+})
+
+describe('SAFE_HREF', () => {
+	it('allows site paths, anchors and http(s), mailto and tel addresses', () => {
+		for (const href of [
+			'/about',
+			'#faq',
+			'https://x.test',
+			'mailto:a@x.test',
+			'tel:+31',
+		]) {
+			expect(SAFE_HREF.test(href)).toBe(true)
+		}
+	})
+
+	it('refuses scripts and addresses that leave the site from a leading slash', () => {
+		for (const href of [
+			'javascript:alert(1)',
+			'data:text/html,x',
+			'//evil.test',
+			String.raw`/\evil.test`,
+			'/\t/evil.test',
+			'/\n\\evil.test',
+		]) {
+			expect(SAFE_HREF.test(href)).toBe(false)
+		}
 	})
 })
 
