@@ -2,7 +2,7 @@ import type { Asset, Entry, EntryStub, RichTextNode } from './types'
 
 // Links are only rendered for these; anything else (`javascript:` …) keeps its
 // text without the link. The same rule the CMS validates with.
-export const SAFE_HREF = /^(https?:\/\/|mailto:|tel:|#|\/(?!\/))/i
+export const SAFE_HREF = /^(https?:\/\/|mailto:|tel:|#|\/(?![\t\n\r]*[/\\]))/i
 
 export const escapeHtml = (value: string) =>
 	value
