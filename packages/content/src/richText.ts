@@ -1,7 +1,9 @@
 import type { Asset, Entry, EntryStub, RichTextNode } from './types'
 
 // Links are only rendered for these; anything else (`javascript:` …) keeps its
-// text without the link. The same rule the CMS validates with.
+// text without the link. The CMS validates with the same start and no
+// whitespace; here a tab or newline before a slash is refused instead, since
+// browsers drop it and read `//`.
 export const SAFE_HREF = /^(https?:\/\/|mailto:|tel:|#|\/(?![\t\n\r]*[/\\]))/i
 
 export const escapeHtml = (value: string) =>
