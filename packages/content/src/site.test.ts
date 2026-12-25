@@ -198,6 +198,28 @@ describe('createSiteEditing', () => {
 		const response = await handler(get('/cms/logout?return_to=/%09/evil.test'))
 		expect(response.headers.get('Location')).toBe('/')
 	})
+
+	it.each(['/.//evil.test/x', '/.//site.invalid//evil.test/x', '//['])(
+		'stays on the site after signing in or out with return_to %s',
+		async (value) => {
+			const { handler } = setup(() => Response.json({ token: 'cms_s_secret' }))
+			const query = `return_to=${encodeURIComponent(value)}`
+
+			const logout = await handler(get(`/cms/logout?${query}`))
+			expect(logout.headers.get('Location')).toBe('/')
+
+			const login = await handler(get(`/cms/login?${query}`))
+			const state = new URL(login.headers.get('Location')!).searchParams.get(
+				'state',
+			)
+			const cookie = login.headers.get('Set-Cookie')!.split(';')[0]!
+			const callback = await handler(
+				get(`/cms/callback?code=code&state=${state}`, cookie),
+			)
+			expect(callback.status).toBe(302)
+			expect(callback.headers.get('Location')).toBe('/')
+		},
+	)
 })
 
 describe('readSiteToken', () => {
