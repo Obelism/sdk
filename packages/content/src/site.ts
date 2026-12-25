@@ -125,8 +125,8 @@ export const pkceChallenge = async (verifier: string) =>
 const PLACEHOLDER_ORIGIN = 'https://site.invalid'
 
 // Only a path on this site: never an open redirect. Resolved the way a
-// browser reads Location, which drops tabs and newlines and reads \ as /. The
-// resolved path is checked too: removing dot segments can leave a leading //.
+// browser reads Location, which drops tabs and newlines and reads \ as /.
+// Removing dot segments can leave a leading //.
 export const safeReturnTo = (value: string | null | undefined) => {
 	if (!value?.startsWith('/')) return '/'
 	let url: URL
