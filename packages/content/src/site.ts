@@ -126,10 +126,16 @@ const PLACEHOLDER_ORIGIN = 'https://site.invalid'
 
 // Only a path on this site: never an open redirect. Resolved the way a
 // browser reads Location, which drops tabs and newlines and reads \ as /.
+// Removing dot segments can leave a leading //.
 export const safeReturnTo = (value: string | null | undefined) => {
 	if (!value?.startsWith('/')) return '/'
-	const url = new URL(value, PLACEHOLDER_ORIGIN)
-	return url.origin === PLACEHOLDER_ORIGIN
+	let url: URL
+	try {
+		url = new URL(value, PLACEHOLDER_ORIGIN)
+	} catch {
+		return '/'
+	}
+	return url.origin === PLACEHOLDER_ORIGIN && !url.pathname.startsWith('//')
 		? `${url.pathname}${url.search}${url.hash}`
 		: '/'
 }
