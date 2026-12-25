@@ -1,5 +1,12 @@
 # @obelism/content
 
+## 0.35.2
+
+### Patch Changes
+
+- 8c2662e: `./oidc` accepts `@vercel/oidc` 6 as well as 4 and 5. Version 6 needs Node.js 22; stay on 5 for Node.js 20.
+- 32e0ac2: `createSiteEditing` only returns to a path on the site after signing in or out: a `return_to` that resolves to another address, or that isn't a valid address, now goes to `/`.
+
 ## 0.35.1
 
 ### Patch Changes
