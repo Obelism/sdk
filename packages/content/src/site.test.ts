@@ -216,6 +216,7 @@ describe('readSiteToken', () => {
 describe('safeReturnTo', () => {
 	it('only returns to a path on the site', () => {
 		expect(safeReturnTo('/a?b=1#c')).toBe('/a?b=1#c')
+		expect(safeReturnTo('/a//b?c=//d')).toBe('/a//b?c=//d')
 		for (const value of [
 			'//evil.test',
 			'https://evil.test',
@@ -223,6 +224,13 @@ describe('safeReturnTo', () => {
 			'/\t/evil.test',
 			'/\n/evil.test',
 			'/\r/evil.test',
+			'/.//evil.test/x',
+			'/..//evil.test',
+			'/%2e//evil.test',
+			'/a/..//evil.test',
+			'//site.invalid//evil.test/x',
+			'/.//site.invalid//evil.test/x',
+			'//[',
 			null,
 		]) {
 			expect(safeReturnTo(value)).toBe('/')
