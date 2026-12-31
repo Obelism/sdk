@@ -72,7 +72,7 @@ Method to get a unique identifier for a visitor. Recommended to save the generat
 getVisitorCookieName() => string
 ```
 
-Helper method that gives you the name for the visitorID cookie name. If this name is used on the server, the client will be able to pick up and send events to Improve.
+Helper method that gives you the name for the visitorID cookie name. If this name is used on the server, the client will be able to pick up and send events for the same visitor.
 
 ### validateTestValue
 
