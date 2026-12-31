@@ -10,7 +10,7 @@ across the move). The products are in `../obelism` (`apps/improve`,
 
 ```bash
 npm install            # at the root only: one package-lock.json
-npm run build          # turbo, every package and example
+npm run build          # turbo, every package
 npm run lint           # oxlint + tsc --noEmit
 npm run test:ci        # vitest, once
 npm run size           # the script-tag build's size budget
@@ -29,30 +29,31 @@ npx turbo run build lint test:ci --filter=@obelism/improve-sdk...   # one packag
   `@obelism/improve-sdk-next`, `packages/improve-nuxt` →
   `@obelism/improve-sdk-nuxt`
 - `packages/content` → `@obelism/content`, `packages/content-react` →
-  `@obelism/content-react`, `packages/content-vue` → `@obelism/content-vue`
+  `@obelism/content-react`, `packages/content-vue` → `@obelism/content-vue`,
+  `packages/content-plugin` → `@obelism/content-plugin`
 - `plugin/` → the Obelism Claude plugin (www's docs/adr/0011 in
-  `../obelism`): Content's, improve's, numbers' and media's MCP servers
-  (`plugin/.mcp.json`) and skills for the jobs that span them
+  `../obelism`): one MCP server, `obelism`, with every product's tools
+  (`plugin/.mcp.json`), and skills for the jobs that span them
   (`plugin/skills/*/SKILL.md`). Listed by `.claude-plugin/marketplace.json`
   at the root, so `/plugin marketplace add Obelism/sdk` installs it. Not an
   npm package and not in changesets: bump `version` in
   `plugin/.claude-plugin/plugin.json` and the marketplace entry together
-  (`claude plugin validate .` checks both), and name only tools the servers
-  have.
+  (`claude plugin validate .` checks both), and name only tools the server
+  has.
 - `packages/typescript-config` (private): `base.json` and
   `react-library.json`, strict (`noUncheckedIndexedAccess`,
   `exactOptionalPropertyTypes`), for every package. Public option
   types say `| undefined` on optional fields, so callers on
   `exactOptionalPropertyTypes` can pass one through
 - Examples live in their own repository, `Obelism/examples` (`../examples`):
-  `oxygen-store`, `content-nextjs`, and the `improve-*` demos, each deployed by
-  its own Vercel project (`vercel.json`, `main` only). They install the
-  published packages, so a change here reaches an example after a release.
+  `oxygen-store`. They install the published packages, so a change here reaches
+  an example after a release.
 
 Packages depend on each other through the workspace: improve on numbers,
 improve-react, improve-vue, improve-next and improve-nuxt on improve,
-content-react and content-vue on Content. Never pin one to a version that
-isn't in the repository; changesets updates the ranges when it versions.
+content-react, content-vue and content-plugin on Content. Never pin one to a
+version that isn't in the repository; changesets updates the ranges when it
+versions.
 
 ## numbers (`packages/numbers`)
 
@@ -64,9 +65,9 @@ The browser client of Obelism numbers (`../obelism/apps/numbers`, whose
   `click` events for `data-numbers-id`), `visitor`, `setDevice`,
   `setEndpoint`. Safe to create on the server: outside the browser every call
   returns `null`.
-- The visitor (`visitor.ts`) is improve's `visitorId` cookie and id format;
-  keep it in step with `packages/improve/src/config/constants.ts` and
-  `base.ts`, or visitors split in two.
+- The visitor (`visitor.ts`) is the `obelism_visitor_id` cookie, which improve
+  takes from here (with its id format). The old `visitorId` cookie is still
+  read as a fallback, and written too, for a deprecation window.
 - Link rules (`links.ts`): `classifyLink`, `isOutbound`, `isDownload`, the
   `outbound_click` / `file_download` decisions `autoTrack` makes, exported for
   sites that send events from their own pipeline
@@ -101,10 +102,10 @@ audience; keep them in step. The main entries must never import `./oidc`.
 
 ### Backend API (https://improve.obelism.studio)
 
-The SDK communicates with two endpoints (see `packages/improve/src/config/urls.ts`):
+The SDK uses two endpoints (see `packages/improve/src/config/urls.ts`):
 
 - **Datafile/Config** `GET /config` — fetches the organization's configuration (tests, flags, audiences) for an environment. Server SDK authenticates with a `token`; client SDK uses `organizationId` + `environment`.
-- **Analytics** `POST /api/log` — receives analytic events (e.g. page_view, conversion) tied to a test slug. Client SDK's `postAnalytic()` sends here; `setAnalyticsUrls()` can redirect to a proxy to avoid ad blockers.
+- **Analytics** — events (e.g. page_view, conversion) and exposures go to Obelism numbers (`POST https://numbers.obelism.studio/api/log`) through the numbers SDK; only a custom `baseUrl` sends them to its own `/api/log`. The client SDK's `postAnalytic()` sends them; `setAnalyticsUrls()` can redirect to a proxy to avoid ad blockers.
 
 ### Domain Concepts
 
