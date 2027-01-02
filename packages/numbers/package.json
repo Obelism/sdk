@@ -51,7 +51,7 @@
 		"bunchee": "^7.2.1",
 		"jsdom": "^31.3.0",
 		"npm-run-all2": "^9.1.0",
-		"oxlint": "^1.99.0",
+		"oxlint": "^1.100.0",
 		"rollup": "^4.71.1",
 		"rollup-plugin-swc3": "^0.12.3",
 		"typescript": "^7.1.2",
