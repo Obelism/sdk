@@ -1,8 +1,28 @@
 # Obelism SDKs
 
-The official SDKs of [Obelism](https://www.obelism.studio): improve (A/B tests
-and feature flags), Content (the headless CMS) and numbers (the events every
-product shares). One repository, so a change that crosses SDKs ships together.
+**Content, Improve and Numbers in your own site, for React, Vue, Next.js and Nuxt.**
+
+[Website](https://www.obelism.studio/open-source) ·
+[Content docs](https://content.obelism.studio/docs) ·
+[Improve docs](https://improve.obelism.studio/docs) ·
+[Numbers](https://numbers.obelism.studio)
+
+<table>
+<tr>
+<td width="33%" valign="top"><a href="https://content.obelism.studio"><img src=".github/images/content.webp" alt="A shop page open in the visual editor of Content, with its blocks beside it."></a><br><b><a href="https://content.obelism.studio">Content</a></b><br>Pages and blocks from the CMS, editable on your own site.</td>
+<td width="33%" valign="top"><a href="https://improve.obelism.studio"><img src=".github/images/improve.webp" alt="The result of an A/B test on a subscribe button in Improve."></a><br><b><a href="https://improve.obelism.studio">Improve</a></b><br>A/B tests and feature flags, on the server and in the browser.</td>
+<td width="33%" valign="top"><a href="https://numbers.obelism.studio"><img src=".github/images/numbers.webp" alt="The visitors of a shop over 30 days in Numbers."></a><br><b><a href="https://numbers.obelism.studio">Numbers</a></b><br>Page views, events and clicks, as a module or one script tag.</td>
+</tr>
+</table>
+
+```sh
+npm install @obelism/content        # the CMS
+npm install @obelism/improve-sdk    # A/B tests and feature flags
+npm install @obelism/numbers-sdk    # page views and events
+```
+
+These are the official SDKs of [Obelism](https://www.obelism.studio). They share
+one repository, so a change that crosses SDKs ships together.
 
 ## Packages
 
@@ -55,9 +75,3 @@ own version. A pull request that changes a package adds a changeset; on
 `main` a "Version Packages" pull request collects them, and merging it
 publishes to npm. A package that depends on another one here (improve on
 numbers, improve-react on improve) gets a new version with it.
-
-## Quick links
-
-- [improve docs](https://improve.obelism.studio/docs)
-- [Content docs](https://content.obelism.studio/docs)
-- [numbers](https://numbers.obelism.studio)
